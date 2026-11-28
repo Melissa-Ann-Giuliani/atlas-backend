@@ -2,6 +2,7 @@ package com.atlas.atlas_backend.licencia;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -12,6 +13,7 @@ import java.util.List;
 
 @Repository
 public interface LicenciaRepository extends JpaRepository<Licencia, Integer> {
+    @EntityGraph(attributePaths = "designacion")
     List<Licencia> findByDesignacionDesignacionIdIn(List<Integer> designacionIds);
 
     @Query("""
@@ -28,9 +30,10 @@ public interface LicenciaRepository extends JpaRepository<Licencia, Integer> {
         JOIN l.motivo m
         JOIN l.designacion des
         JOIN Docente doc ON doc.id = des.usuarioId
-        WHERE des.designacionEstadoActual = 'Licencia'
+        WHERE LOWER(des.designacionEstadoActual) = 'licencia'
+          AND LOWER(doc.estado) IN ('activo', 'licencia')
           AND CURRENT_DATE >= l.fechaInicio
-          AND CURRENT_DATE <= COALESCE(l.fechaFin, l.fechaFinEstim)
+          AND (COALESCE(l.fechaFin, l.fechaFinEstim) IS NULL OR CURRENT_DATE <= COALESCE(l.fechaFin, l.fechaFinEstim))
           AND (:motivoId IS NULL OR m.id = :motivoId)
           AND (:fechaDesde IS NULL OR l.fechaInicio >= :fechaDesde)
           AND (:fechaHasta IS NULL OR COALESCE(l.fechaFin, l.fechaFinEstim) <= :fechaHasta)
