@@ -264,4 +264,41 @@ public class JwtSecurityIntegrationTest {
                                 .andExpect(jsonPath("$.username").value(testUser.getUsername()))
                                 .andExpect(jsonPath("$.rol").value("AUDITOR"));
         }
+
+        @Test
+        void profileMe_andChangePassword_withValidJwt_succeed() throws Exception {
+                String validToken = buildToken(
+                                testUser.getUsername(),
+                                0,
+                                new Date(System.currentTimeMillis() - 1000),
+                                new Date(System.currentTimeMillis() + 60_000),
+                                secretKey);
+
+                mockMvc.perform(get("/api/usuarios/me")
+                                .header("Authorization", "Bearer " + validToken))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.id").value(testUser.getId()))
+                                .andExpect(jsonPath("$.username").value("jwt_test_user"))
+                                .andExpect(jsonPath("$.nombre").value("Test"))
+                                .andExpect(jsonPath("$.apellido").value("User"))
+                                .andExpect(jsonPath("$.rol").value("ADMIN_GLOBAL"));
+
+                mockMvc.perform(post("/api/auth/change-password")
+                                .header("Authorization", "Bearer " + validToken)
+                                .contentType(org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+                                .content("{\"currentPassword\":\"wrong\",\"newPassword\":\"newSecret123\"}"))
+                                .andExpect(status().isBadRequest())
+                                .andExpect(jsonPath("$.message").value("La contraseña actual es incorrecta"));
+
+                mockMvc.perform(post("/api/auth/change-password")
+                                .header("Authorization", "Bearer " + validToken)
+                                .contentType(org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+                                .content("{\"currentPassword\":\"secret123\",\"newPassword\":\"newSecret123\"}"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.message").value("Contraseña actualizada con éxito"));
+
+                Usuario reloaded = usuarioRepository.findById(Objects.requireNonNull(testUser.getId())).orElseThrow();
+                org.junit.jupiter.api.Assertions.assertTrue(
+                                passwordEncoder.matches("newSecret123", reloaded.getContrasenia()));
+        }
 }

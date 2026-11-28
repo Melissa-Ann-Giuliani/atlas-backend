@@ -260,4 +260,35 @@ public class AdminGlobalServiceTest {
         assertTrue(java.util.Objects.requireNonNull(ex.getReason()).contains("El correo electrónico ya se encuentra en uso"));
         verify(adminGlobalRepository, never()).save(anyAdminGlobal());
     }
+
+    @Test
+    public void testModificarAdminGlobal_WithTelefonos_Success() {
+        Usuario authUser = new Usuario();
+        authUser.setId(5);
+        authUser.setUsername("admin_user");
+        when(usuarioRepository.findByUsername("admin_user")).thenReturn(Optional.of(authUser));
+
+        AdminGlobal existing = new AdminGlobal();
+        existing.setId(5);
+        existing.setUsername("admin_user");
+        existing.setNombre("Juan");
+        existing.setApellido("Perez");
+        existing.setCorreo("juan@test.com");
+        existing.setCargoNombre(CargoAdminGlobal.DESPACHO);
+        when(adminGlobalRepository.findById(5)).thenReturn(Optional.of(existing));
+        when(adminGlobalRepository.save(anyAdminGlobal())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminGlobalUpdateRequest updateReq = new AdminGlobalUpdateRequest();
+        updateReq.setUsername("admin_user");
+        updateReq.setNombre("Juan");
+        updateReq.setApellido("Perez");
+        updateReq.setCorreo("juan@test.com");
+        updateReq.setCargoNombre(CargoAdminGlobal.DESPACHO);
+        updateReq.setTelefonos(java.util.List.of("+54 264 1112222", "+54 264 1112222"));
+
+        AdminGlobal result = adminGlobalService.modificarAdminGlobal(5, updateReq, "admin_user");
+
+        assertEquals(java.util.List.of("+54 264 1112222"), result.getTelefonosUsuario());
+        verify(adminGlobalRepository).save(existing);
+    }
 }

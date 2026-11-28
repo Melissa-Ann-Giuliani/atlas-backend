@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS public.usuarios
     usuario_debe_cambiar_contrasenia boolean NOT NULL DEFAULT false,
     usuario_fecha_reset timestamp without time zone,
     usuario_token_version integer NOT NULL DEFAULT 0,
+    usuario_fecha_creacion date DEFAULT CURRENT_DATE,
     rol_id integer NOT NULL,
     PRIMARY KEY (usuario_id)
 );
@@ -91,6 +92,13 @@ CREATE TABLE IF NOT EXISTS public.telefonos_docentes
     docente_usuario_id integer NOT NULL,
     docente_telefono character varying(20) NOT NULL,
     PRIMARY KEY (docente_usuario_id, docente_telefono)
+);
+
+CREATE TABLE IF NOT EXISTS public.telefonos_usuarios
+(
+    usuario_id integer NOT NULL,
+    usuario_telefono character varying(20) NOT NULL,
+    PRIMARY KEY (usuario_id, usuario_telefono)
 );
 
 CREATE TABLE IF NOT EXISTS public.designaciones
@@ -327,6 +335,13 @@ ALTER TABLE IF EXISTS public.admin_de_unidad
     ON UPDATE CASCADE
     ON DELETE RESTRICT
     NOT VALID;
+
+
+ALTER TABLE IF EXISTS public.telefonos_usuarios
+    ADD CONSTRAINT fk_telefonos_usuarios_usuarios FOREIGN KEY (usuario_id)
+    REFERENCES public.usuarios (usuario_id) MATCH SIMPLE
+    ON UPDATE CASCADE
+    ON DELETE CASCADE;
 
 
 ALTER TABLE IF EXISTS public.admin_de_unidad

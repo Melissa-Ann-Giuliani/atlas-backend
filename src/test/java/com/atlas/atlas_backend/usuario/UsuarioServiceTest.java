@@ -266,4 +266,61 @@ public class UsuarioServiceTest {
         assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
         assertTrue(Objects.requireNonNull(ex.getReason()).contains("posee cargos vigentes"));
     }
+
+    @Test
+    public void testObtenerPerfilActual_AdminUnidad_Success() {
+        com.atlas.atlas_backend.unidad.TipoUnidad tipoUnidad = new com.atlas.atlas_backend.unidad.TipoUnidad();
+        tipoUnidad.setTipoUnidadId(1);
+        tipoUnidad.setTipoUnidadNombre("Departamento");
+
+        com.atlas.atlas_backend.unidad.Unidad unidad = new com.atlas.atlas_backend.unidad.Unidad();
+        unidad.setUnidadId(3);
+        unidad.setUnidadNombre("Historia");
+        unidad.setTipoUnidad(tipoUnidad);
+
+        AdminUnidad au = new AdminUnidad();
+        au.setId(12);
+        au.setUsername("f.rojas");
+        au.setNombre("Francesca");
+        au.setApellido("Rojas");
+        au.setCorreo("f.rojas@unsj.edu");
+        au.setActivo(true);
+        au.setRol(rolAdminUnidad);
+        au.setCargoNombre(CargoAdminUnidad.VICEDIRECTOR);
+        au.setUnidad(unidad);
+        au.setFechaCreacion(LocalDate.of(2026, 8, 26));
+        au.setTelefonosUsuario(List.of("+54 264 6639848", "+54 264 8964831"));
+
+        when(usuarioRepository.findByUsername("f.rojas")).thenReturn(Optional.of(au));
+        when(adminGlobalRepository.findById(12)).thenReturn(Optional.empty());
+        when(adminUnidadRepository.findById(12)).thenReturn(Optional.of(au));
+        when(auditorRepository.findById(12)).thenReturn(Optional.empty());
+        when(docenteRepository.findById(12)).thenReturn(Optional.empty());
+
+        Map<String, Object> perfil = usuarioService.obtenerPerfilActual("f.rojas");
+
+        assertEquals(12, perfil.get("id"));
+        assertEquals("f.rojas", perfil.get("username"));
+        assertEquals("Francesca", perfil.get("nombre"));
+        assertEquals("Rojas", perfil.get("apellido"));
+        assertEquals("f.rojas@unsj.edu", perfil.get("correo"));
+        assertEquals("f.rojas@unsj.edu", perfil.get("emailInstitucional"));
+        assertEquals(List.of("+54 264 6639848", "+54 264 8964831"), perfil.get("telefonos"));
+        assertEquals("ADMIN_UNIDAD", perfil.get("rol"));
+        assertEquals("VICEDIRECTOR", perfil.get("cargoNombre"));
+        assertEquals("2026-08-26", perfil.get("fechaIngreso"));
+        assertEquals(3, perfil.get("unidadId"));
+        assertEquals("Historia", perfil.get("unidadNombre"));
+        assertEquals("Departamento", perfil.get("tipoUnidadNombre"));
+    }
+
+    @Test
+    public void testObtenerPerfilActual_NotFound_Throws404() {
+        when(usuarioRepository.findByUsername("ghost")).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> usuarioService.obtenerPerfilActual("ghost"));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+    }
 }

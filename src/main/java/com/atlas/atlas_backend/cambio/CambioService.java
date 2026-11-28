@@ -119,12 +119,15 @@ public class CambioService {
         Usuario authenticated = resolveAuthenticatedUsuario();
         Integer effectiveUnidadId = unidadId;
         boolean requireUsuarioAfectado = false;
+        boolean isOwnActionsQuery = usuarioId != null
+                && authenticated != null
+                && Objects.equals(usuarioId, authenticated.getId());
 
         if (authenticated instanceof AdminUnidad adminUnidad) {
             effectiveUnidadId = adminUnidad.getUnidad() != null ? adminUnidad.getUnidad().getUnidadId() : -1;
-            requireUsuarioAfectado = true;
+            requireUsuarioAfectado = !isOwnActionsQuery;
         } else if (isAdminUnidadRole(authenticated)) {
-            requireUsuarioAfectado = true;
+            requireUsuarioAfectado = !isOwnActionsQuery;
             effectiveUnidadId = resolveAdminUnidadId(authenticated);
         }
 

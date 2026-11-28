@@ -48,6 +48,21 @@ public class Usuario {
     @Column(name = "usuario_token_version", nullable = false, columnDefinition = "integer default 0")
     private Integer tokenVersion = 0;
 
+    @Column(name = "usuario_fecha_creacion")
+    private java.time.LocalDate fechaCreacion;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "telefonos_usuarios", joinColumns = @JoinColumn(name = "usuario_id"))
+    @Column(name = "usuario_telefono", length = 20)
+    private java.util.List<String> telefonosUsuario = new java.util.ArrayList<>();
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.fechaCreacion == null) {
+            this.fechaCreacion = java.time.LocalDate.now();
+        }
+    }
+
     public void incrementTokenVersion() {
         this.tokenVersion = (this.tokenVersion == null ? 0 : this.tokenVersion) + 1;
     }
