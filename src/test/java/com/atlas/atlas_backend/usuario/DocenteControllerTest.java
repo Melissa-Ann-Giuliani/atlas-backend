@@ -168,5 +168,34 @@ public class DocenteControllerTest {
                                 .andExpect(status().isForbidden())
                                 .andExpect(jsonPath("$.message").value("No tiene permisos para modificar docentes de otra unidad"));
         }
+
+        @Test
+        @WithMockUser(username = "jperez", roles = { "DOCENTE" })
+        void getTeacherDetails_AsDocenteOwnProfile_Returns200() throws Exception {
+                DocenteDetailsDTO dto = new DocenteDetailsDTO();
+                DocenteDetailsDTO.PersonalData personalData = new DocenteDetailsDTO.PersonalData();
+                personalData.setUsuarioId(2);
+                personalData.setNombre("Juan");
+                personalData.setApellido("Perez");
+                dto.setDatosPersonales(personalData);
+
+                when(docenteService.getTeacherProfileForSelf(eq(2), eq("jperez"))).thenReturn(dto);
+
+                mockMvc.perform(get("/api/docentes/2"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.datosPersonales.nombre").value("Juan"))
+                                .andExpect(jsonPath("$.datosPersonales.apellido").value("Perez"));
+        }
+
+        @Test
+        @WithMockUser(username = "jperez", roles = { "DOCENTE" })
+        void getTeacherDetails_AsDocenteOtherProfile_Returns403() throws Exception {
+                when(docenteService.getTeacherProfileForSelf(eq(99), eq("jperez")))
+                                .thenThrow(new org.springframework.security.access.AccessDeniedException("Un docente solo puede consultar su propio perfil"));
+
+                mockMvc.perform(get("/api/docentes/99"))
+                                .andExpect(status().isForbidden())
+                                .andExpect(jsonPath("$.message").value("Un docente solo puede consultar su propio perfil"));
+        }
 }
 

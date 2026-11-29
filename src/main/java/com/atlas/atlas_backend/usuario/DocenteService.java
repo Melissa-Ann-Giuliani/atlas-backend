@@ -194,6 +194,19 @@ public class DocenteService {
     }
 
     @Transactional(readOnly = true)
+    public DocenteDetailsDTO getTeacherProfileForSelf(@NonNull Integer id, String authUsername) throws Exception {
+        if (authUsername == null || authUsername.isBlank()) {
+            throw new AccessDeniedException("Usuario no autenticado");
+        }
+        Usuario caller = usuarioRepository.findByUsername(authUsername.trim())
+                .orElseThrow(() -> new AccessDeniedException("Usuario no encontrado"));
+        if (caller.getId() == null || !caller.getId().equals(id)) {
+            throw new AccessDeniedException("Un docente solo puede consultar su propio perfil");
+        }
+        return getTeacherProfile(id);
+    }
+
+    @Transactional(readOnly = true)
     public DocenteDetailsDTO getTeacherProfile(@NonNull Integer id) throws Exception {
         Docente docente = docenteRepository.findById(id)
                 .orElseThrow(() -> new Exception("Docente no encontrado"));

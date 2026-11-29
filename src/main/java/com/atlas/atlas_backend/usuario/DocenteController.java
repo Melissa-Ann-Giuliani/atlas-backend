@@ -145,11 +145,29 @@ public class DocenteController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('ADMINISTRADOR_GLOBAL') or hasRole('ADMIN_GLOBAL') or hasRole('AUDITOR') or hasRole('ADMIN_UNIDAD') or hasRole('ADMINISTRADOR_DE_UNIDAD') or hasRole('ADMIN_DE_UNIDAD')")
-    public ResponseEntity<DocenteDetailsDTO> getTeacherDetails(@PathVariable @NonNull Integer id) {
+    @PreAuthorize("hasRole('ADMINISTRADOR_GLOBAL') or hasRole('ADMIN_GLOBAL') or hasRole('AUDITOR') or hasRole('ADMIN_UNIDAD') or hasRole('ADMINISTRADOR_DE_UNIDAD') or hasRole('ADMIN_DE_UNIDAD') or hasRole('DOCENTE')")
+    public ResponseEntity<?> getTeacherDetails(@PathVariable @NonNull Integer id, Authentication authentication) {
         try {
-            DocenteDetailsDTO dto = docenteService.getTeacherProfile(id);
+            boolean isOnlyDocente = authentication != null && authentication.getAuthorities() != null
+                    && authentication.getAuthorities().stream()
+                            .anyMatch(a -> "ROLE_DOCENTE".equalsIgnoreCase(a.getAuthority()))
+                    && authentication.getAuthorities().stream()
+                            .noneMatch(a -> {
+                                String role = a.getAuthority();
+                                return "ROLE_ADMIN_GLOBAL".equalsIgnoreCase(role)
+                                        || "ROLE_ADMINISTRADOR_GLOBAL".equalsIgnoreCase(role)
+                                        || "ROLE_ADMIN_UNIDAD".equalsIgnoreCase(role)
+                                        || "ROLE_ADMINISTRADOR_DE_UNIDAD".equalsIgnoreCase(role)
+                                        || "ROLE_ADMIN_DE_UNIDAD".equalsIgnoreCase(role)
+                                        || "ROLE_AUDITOR".equalsIgnoreCase(role);
+                            });
+
+            DocenteDetailsDTO dto = isOnlyDocente
+                    ? docenteService.getTeacherProfileForSelf(id, authentication.getName())
+                    : docenteService.getTeacherProfile(id);
             return ResponseEntity.ok(dto);
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.notFound().build();
         }
