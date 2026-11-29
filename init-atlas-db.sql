@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS public.usuarios
     usuario_debe_cambiar_contrasenia boolean NOT NULL DEFAULT false,
     usuario_fecha_reset timestamp without time zone,
     usuario_token_version integer NOT NULL DEFAULT 0,
+    usuario_fecha_creacion date DEFAULT CURRENT_DATE,
     rol_id integer NOT NULL,
     PRIMARY KEY (usuario_id)
 );
@@ -91,6 +92,13 @@ CREATE TABLE IF NOT EXISTS public.telefonos_docentes
     docente_usuario_id integer NOT NULL,
     docente_telefono character varying(20) NOT NULL,
     PRIMARY KEY (docente_usuario_id, docente_telefono)
+);
+
+CREATE TABLE IF NOT EXISTS public.telefonos_usuarios
+(
+    usuario_id integer NOT NULL,
+    usuario_telefono character varying(20) NOT NULL,
+    PRIMARY KEY (usuario_id, usuario_telefono)
 );
 
 CREATE TABLE IF NOT EXISTS public.designaciones
@@ -327,6 +335,13 @@ ALTER TABLE IF EXISTS public.admin_de_unidad
     ON UPDATE CASCADE
     ON DELETE RESTRICT
     NOT VALID;
+
+
+ALTER TABLE IF EXISTS public.telefonos_usuarios
+    ADD CONSTRAINT fk_telefonos_usuarios_usuarios FOREIGN KEY (usuario_id)
+    REFERENCES public.usuarios (usuario_id) MATCH SIMPLE
+    ON UPDATE CASCADE
+    ON DELETE CASCADE;
 
 
 ALTER TABLE IF EXISTS public.admin_de_unidad
@@ -1076,5 +1091,33 @@ INSERT INTO public.funciones (funcion_nombre, funcion_tipo, funcion_horas, cargo
 ('Dictado Teórico', 'Docencia', 4,
  (SELECT cargo_id FROM public.cargos WHERE cargo_codigo = 8001 LIMIT 1),
  (SELECT materia_id FROM public.materias WHERE materia_nombre = 'Análisis Matemático I' LIMIT 1));
+
+-- =========================================================================
+-- ADDITIONAL MOCK DATA: DOCENTE & CARGOS FOR MGOMEZ (ADMIN DE UNIDAD - MATEMÁTICA)
+-- =========================================================================
+
+INSERT INTO public.docentes (usuario_id, docente_legajo, docente_tipo_dni, docente_dni, docente_cuil, docente_email_institucional, docente_fecha_ingreso, docente_domicilio, docente_antig_previa, docente_estado) VALUES
+((SELECT usuario_id FROM public.usuarios WHERE usuario_username = 'mgomez' LIMIT 1), 90104, 'DNI', 27555888, 27275558883, 'mgomez@atlas.edu', '2016-03-01', 'Av. Libertador 1250', 3, 'Activo');
+
+INSERT INTO public.designaciones (designacion_numero_resolucion, designacion_fecha_inicio, designacion_fecha_fin, designacion_estado_actual, usuario_id) VALUES
+('RES-MAT-104/2026', '2026-04-01', '2027-03-31', 'Activo', (SELECT usuario_id FROM public.usuarios WHERE usuario_username = 'mgomez' LIMIT 1));
+
+INSERT INTO public.cargos (cargo_codigo, cargo_horas_ocupadas, cargo_fecha_creacion, origen_id, caracter_id, categoria_id, dedicacion_id, designacion_id, unidad_id, cargo_estado) VALUES
+(9204, 20, '2025-01-01',
+ (SELECT origen_id FROM public.origen WHERE origen_nombre = 'Planta' LIMIT 1),
+ (SELECT caracter_id FROM public.caracteres WHERE caracter_nombre = 'Efectivo' LIMIT 1),
+ (SELECT categoria_id FROM public.categorias WHERE categoria_nombre = 'Titular' LIMIT 1),
+ (SELECT dedicacion_id FROM public.dedicaciones WHERE dedicacion_nombre = 'Semi-Exclusiva' LIMIT 1),
+ (SELECT designacion_id FROM public.designaciones WHERE usuario_id = (SELECT usuario_id FROM public.usuarios WHERE usuario_username = 'mgomez' LIMIT 1) LIMIT 1),
+ (SELECT unidad_id FROM public.unidades WHERE unidad_nombre = 'Matemática' LIMIT 1),
+ 'Asignado');
+
+INSERT INTO public.funciones (funcion_nombre, funcion_tipo, funcion_horas, cargo_id, materia_id) VALUES
+('Titular de Cátedra', 'Docencia', 10,
+ (SELECT cargo_id FROM public.cargos WHERE cargo_codigo = 9204 LIMIT 1),
+ (SELECT materia_id FROM public.materias WHERE materia_nombre = 'Matemática I' LIMIT 1)),
+('Titular de Cátedra', 'Docencia', 10,
+ (SELECT cargo_id FROM public.cargos WHERE cargo_codigo = 9204 LIMIT 1),
+ (SELECT materia_id FROM public.materias WHERE materia_nombre = 'Matemática Discreta' LIMIT 1));
 
 COMMIT;

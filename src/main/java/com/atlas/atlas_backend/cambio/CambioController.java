@@ -38,7 +38,7 @@ public class CambioController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN_GLOBAL', 'ADMIN_UNIDAD', 'AUDITOR')")
+    @PreAuthorize("hasAnyRole('ADMIN_GLOBAL', 'ADMINISTRADOR_GLOBAL', 'ADMIN_UNIDAD', 'ADMINISTRADOR_DE_UNIDAD', 'ADMIN_DE_UNIDAD', 'AUDITOR')")
     public ResponseEntity<Page<CambioResponseDTO>> consultarHistorial(
             @RequestParam(required = false) String usuarioAfectado,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaDesde,

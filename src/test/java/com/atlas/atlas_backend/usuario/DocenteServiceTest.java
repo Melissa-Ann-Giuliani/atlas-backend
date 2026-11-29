@@ -424,5 +424,37 @@ public class DocenteServiceTest {
         assertEquals("Activo", pd.getEstado());
         assertEquals(2, pd.getTelefonos().size());
     }
+
+    @Test
+    public void testGetTeacherProfileForSelf_OwnId_ReturnsProfile() throws Exception {
+        Docente docente = new Docente();
+        docente.setId(10);
+        docente.setUsername("jdoe");
+        docente.setNombre("John");
+        docente.setApellido("Doe");
+        docente.setEstado("Activo");
+
+        when(usuarioRepository.findByUsername("jdoe")).thenReturn(Optional.of(docente));
+        when(docenteRepository.findById(10)).thenReturn(Optional.of(docente));
+        when(designacionRepository.findByUsuarioId(10)).thenReturn(java.util.List.of());
+
+        DocenteDetailsDTO dto = docenteService.getTeacherProfileForSelf(10, "jdoe");
+
+        assertNotNull(dto);
+        assertEquals(10, dto.getDatosPersonales().getUsuarioId());
+        assertEquals("John", dto.getDatosPersonales().getNombre());
+    }
+
+    @Test
+    public void testGetTeacherProfileForSelf_OtherId_ThrowsAccessDenied() {
+        Docente caller = new Docente();
+        caller.setId(10);
+        caller.setUsername("jdoe");
+
+        when(usuarioRepository.findByUsername("jdoe")).thenReturn(Optional.of(caller));
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> docenteService.getTeacherProfileForSelf(11, "jdoe"));
+    }
 }
 

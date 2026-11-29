@@ -32,4 +32,6 @@ public class AdminUnidadUpdateRequest {
 
     @NotNull(message = "La unidad es obligatoria")
     private Integer unidadId;
+
+    private java.util.List<String> telefonos;
 }

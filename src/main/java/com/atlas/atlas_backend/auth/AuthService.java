@@ -71,6 +71,16 @@ public class AuthService {
     private AuthResponse buildAuthResponse(Usuario usuario, UserDetails userDetails) {
         java.util.Map<String, Object> extraClaims = new java.util.HashMap<>();
         extraClaims.put("tokenVersion", usuario.getTokenVersion() != null ? usuario.getTokenVersion() : 0);
+        if (usuario.getId() != null) {
+            extraClaims.put("id", usuario.getId());
+            extraClaims.put("usuarioId", usuario.getId());
+        }
+        if (usuario.getNombre() != null) {
+            extraClaims.put("nombre", usuario.getNombre());
+        }
+        if (usuario.getApellido() != null) {
+            extraClaims.put("apellido", usuario.getApellido());
+        }
 
         Integer unidadId = null;
         String unidadNombre = null;
@@ -197,5 +207,33 @@ public class AuthService {
 
         usuarioRepository.save(usuario);
         emailService.sendProvisionalPassword(usuario.getCorreo(), provisionalPassword);
+    }
+
+    public void changePassword(String username, String currentPassword, String newPassword) {
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("Usuario no autenticado");
+        }
+        if (currentPassword == null || currentPassword.isBlank()) {
+            throw new IllegalArgumentException("La contraseña actual es obligatoria");
+        }
+        if (newPassword == null || newPassword.length() < 8) {
+            throw new IllegalArgumentException("La nueva contraseña debe tener al menos 8 caracteres");
+        }
+
+        Usuario usuario = usuarioRepository.findByUsername(username)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+
+        if (!Boolean.TRUE.equals(usuario.getActivo())) {
+            throw new IllegalArgumentException("La cuenta se encuentra inactiva");
+        }
+
+        if (!passwordEncoder.matches(currentPassword, usuario.getContrasenia())) {
+            throw new IllegalArgumentException("La contraseña actual es incorrecta");
+        }
+
+        usuario.setContrasenia(passwordEncoder.encode(newPassword));
+        usuario.setDebeCambiarContrasenia(false);
+        usuario.setFechaReset(null);
+        usuarioRepository.save(usuario);
     }
 }

@@ -120,6 +120,36 @@ public class AdminGlobalService {
         adminGlobal.setCorreo(nuevoCorreo);
         adminGlobal.setCargoNombre(request.getCargoNombre());
 
+        if (request.getTelefonos() != null) {
+            java.util.List<String> telefonosSanitizados = sanitizeTelefonos(request.getTelefonos());
+            String anteriores = adminGlobal.getTelefonosUsuario() != null
+                    ? String.join(", ", adminGlobal.getTelefonosUsuario())
+                    : "";
+            String nuevos = String.join(", ", telefonosSanitizados);
+            cambioService.registrarCambio("admin_globales", "telefonos", anteriores, nuevos,
+                    TipoOperacion.MODIFICACION, usuarioResponsable, adminGlobal, null);
+            adminGlobal.setTelefonosUsuario(telefonosSanitizados);
+        }
+
         return adminGlobalRepository.save(adminGlobal);
+    }
+
+    private java.util.List<String> sanitizeTelefonos(java.util.List<String> telefonos) {
+        java.util.LinkedHashSet<String> cleaned = new java.util.LinkedHashSet<>();
+        for (String tel : telefonos) {
+            if (tel == null) {
+                continue;
+            }
+            String trimmed = tel.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (trimmed.length() > 20) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Cada teléfono no puede superar los 20 caracteres");
+            }
+            cleaned.add(trimmed);
+        }
+        return new java.util.ArrayList<>(cleaned);
     }
 }
