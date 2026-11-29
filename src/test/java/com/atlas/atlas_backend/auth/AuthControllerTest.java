@@ -204,4 +204,44 @@ public class AuthControllerTest {
                                 .andExpect(status().isBadRequest())
                                 .andExpect(jsonPath("$.message").value("Se requieren nombre de usuario y correo"));
         }
+
+        @Test
+        @org.springframework.security.test.context.support.WithMockUser(username = "f.rojas", roles = "ADMIN_UNIDAD")
+        public void testChangePassword_Success() throws Exception {
+                ChangePasswordRequest request = new ChangePasswordRequest("oldpass123", "newpass123");
+
+                mockMvc.perform(post("/api/auth/change-password")
+                                .contentType(MediaType.APPLICATION_JSON_VALUE)
+                                .content(Objects.requireNonNull(objectMapper.writeValueAsString(request))))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.message").value("Contraseña actualizada con éxito"));
+        }
+
+        @Test
+        @org.springframework.security.test.context.support.WithMockUser(username = "f.rojas", roles = "ADMIN_UNIDAD")
+        public void testChangePassword_TooShort_Returns400() throws Exception {
+                ChangePasswordRequest request = new ChangePasswordRequest("oldpass123", "short");
+
+                mockMvc.perform(post("/api/auth/change-password")
+                                .contentType(MediaType.APPLICATION_JSON_VALUE)
+                                .content(Objects.requireNonNull(objectMapper.writeValueAsString(request))))
+                                .andExpect(status().isBadRequest())
+                                .andExpect(jsonPath("$.message")
+                                                .value("La nueva contraseña debe tener al menos 8 caracteres"));
+        }
+
+        @Test
+        @org.springframework.security.test.context.support.WithMockUser(username = "f.rojas", roles = "ADMIN_UNIDAD")
+        public void testChangePassword_WrongCurrentPassword_Returns400() throws Exception {
+                ChangePasswordRequest request = new ChangePasswordRequest("wrongpass", "newpass123");
+
+                org.mockito.Mockito.doThrow(new IllegalArgumentException("La contraseña actual es incorrecta"))
+                                .when(authService).changePassword("f.rojas", "wrongpass", "newpass123");
+
+                mockMvc.perform(post("/api/auth/change-password")
+                                .contentType(MediaType.APPLICATION_JSON_VALUE)
+                                .content(Objects.requireNonNull(objectMapper.writeValueAsString(request))))
+                                .andExpect(status().isBadRequest())
+                                .andExpect(jsonPath("$.message").value("La contraseña actual es incorrecta"));
+        }
 }

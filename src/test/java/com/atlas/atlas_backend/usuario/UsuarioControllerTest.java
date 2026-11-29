@@ -636,4 +636,33 @@ public class UsuarioControllerTest {
                                 .andExpect(status().isBadRequest())
                                 .andExpect(jsonPath("$.message").value("No puede darse de baja a sí mismo"));
         }
+
+        @Test
+        @WithMockUser(username = "f.rojas", roles = "ADMIN_UNIDAD")
+        public void testGetCurrentUserProfile_Success() throws Exception {
+                java.util.Map<String, Object> perfil = new java.util.HashMap<>();
+                perfil.put("id", 12);
+                perfil.put("username", "f.rojas");
+                perfil.put("nombre", "Francesca");
+                perfil.put("apellido", "Rojas");
+                perfil.put("correo", "f.rojas@unsj.edu");
+                perfil.put("emailInstitucional", "f.rojas@unsj.edu");
+                perfil.put("telefonos", java.util.List.of("+54 264 6639848"));
+                perfil.put("rol", "ADMIN_UNIDAD");
+                perfil.put("cargoNombre", "VICEDIRECTOR");
+                perfil.put("fechaIngreso", "2026-08-26");
+                perfil.put("unidadId", 3);
+                perfil.put("unidadNombre", "Historia");
+                perfil.put("tipoUnidadNombre", "Departamento");
+
+                when(usuarioService.obtenerPerfilActual("f.rojas")).thenReturn(perfil);
+
+                mockMvc.perform(get("/api/usuarios/me"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.id").value(12))
+                                .andExpect(jsonPath("$.username").value("f.rojas"))
+                                .andExpect(jsonPath("$.telefonos[0]").value("+54 264 6639848"))
+                                .andExpect(jsonPath("$.unidadNombre").value("Historia"))
+                                .andExpect(jsonPath("$.tipoUnidadNombre").value("Departamento"));
+        }
 }

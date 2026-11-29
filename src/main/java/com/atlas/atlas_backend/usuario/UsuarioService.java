@@ -41,6 +41,128 @@ public class UsuarioService {
 
     private static final Set<String> INACTIVE_DESIGNACION_ESTADOS = Set.of("finalizada", "cancelada", "baja");
 
+    @Transactional(readOnly = true)
+    public Map<String, Object> obtenerPerfilActual(String authUsername) {
+        if (authUsername == null || authUsername.trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no autenticado");
+        }
+
+        Usuario u = usuarioRepository.findByUsername(authUsername.trim())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", u.getId());
+        map.put("usuarioId", u.getId());
+        map.put("username", u.getUsername());
+        map.put("nombre", u.getNombre());
+        map.put("apellido", u.getApellido());
+        map.put("correo", u.getCorreo());
+        map.put("emailInstitucional", u.getCorreo());
+        map.put("activo", u.getActivo());
+
+        String rolRaw = u.getRol() != null ? u.getRol().getNombre() : null;
+        map.put("rol", normalizeRoleName(rolRaw));
+        if (rolRaw != null) {
+            map.put("rolNombre", rolRaw);
+        }
+
+        List<String> telefonos = u.getTelefonosUsuario() != null
+                ? new ArrayList<>(u.getTelefonosUsuario())
+                : new ArrayList<>();
+        map.put("telefonos", telefonos);
+
+        if (u.getFechaCreacion() != null) {
+            String fechaStr = u.getFechaCreacion().toString();
+            map.put("fechaCreacion", fechaStr);
+            map.put("fechaIngreso", fechaStr);
+        } else {
+            map.put("fechaCreacion", null);
+            map.put("fechaIngreso", null);
+        }
+
+        if (u.getId() != null) {
+            Integer userId = Objects.requireNonNull(u.getId());
+
+            adminGlobalRepository.findById(userId).ifPresent(ag -> {
+                if (ag.getCargoNombre() != null) {
+                    map.put("cargo", ag.getCargoNombre().name());
+                    map.put("cargoNombre", ag.getCargoNombre().name());
+                }
+            });
+
+            adminUnidadRepository.findById(userId).ifPresent(au -> {
+                if (au.getCargoNombre() != null) {
+                    map.put("cargo", au.getCargoNombre().name());
+                    map.put("cargoNombre", au.getCargoNombre().name());
+                    map.put("cargoLabel", au.getCargoNombre().getLabel());
+                }
+                if (au.getUnidad() != null) {
+                    map.put("unidadId", au.getUnidad().getUnidadId());
+                    map.put("unidad", au.getUnidad().getUnidadNombre());
+                    map.put("unidadNombre", au.getUnidad().getUnidadNombre());
+                    if (au.getUnidad().getTipoUnidad() != null) {
+                        map.put("tipoUnidadId", au.getUnidad().getTipoUnidad().getTipoUnidadId());
+                        map.put("dependencia", au.getUnidad().getTipoUnidad().getTipoUnidadId());
+                        map.put("tipoUnidadNombre", au.getUnidad().getTipoUnidad().getTipoUnidadNombre());
+                    }
+                }
+            });
+
+            auditorRepository.findById(userId).ifPresent(aud -> {
+                if (aud.getCargoNombre() != null) {
+                    map.put("cargo", aud.getCargoNombre().name());
+                    map.put("cargoNombre", aud.getCargoNombre().name());
+                }
+            });
+
+            docenteRepository.findById(userId).ifPresent(doc -> {
+                if (doc.getDni() != null) {
+                    map.put("dni", String.valueOf(doc.getDni()));
+                }
+                if (doc.getCuil() != null) {
+                    map.put("cuil", String.valueOf(doc.getCuil()));
+                }
+                if (doc.getTipoDni() != null) {
+                    map.put("tipoDni", doc.getTipoDni());
+                }
+                if (doc.getDomicilio() != null) {
+                    map.put("domicilio", doc.getDomicilio());
+                }
+                if (doc.getEmailInstitucional() != null && !doc.getEmailInstitucional().isBlank()) {
+                    map.put("emailInstitucional", doc.getEmailInstitucional());
+                }
+                if (doc.getFechaIngreso() != null) {
+                    map.put("fechaIngreso", doc.getFechaIngreso().toString());
+                }
+                if (doc.getAntigPrevia() != null) {
+                    map.put("antigPrevia", doc.getAntigPrevia());
+                }
+                if (doc.getLegajo() != null) {
+                    map.put("legajo", doc.getLegajo());
+                }
+                if (doc.getEstado() != null) {
+                    map.put("estado", doc.getEstado());
+                }
+                if (telefonos.isEmpty() && doc.getTelefonos() != null && !doc.getTelefonos().isEmpty()) {
+                    map.put("telefonos", new ArrayList<>(doc.getTelefonos()));
+                }
+            });
+        }
+
+        return map;
+    }
+
+    private String normalizeRoleName(String rolNombre) {
+        if (rolNombre == null) {
+            return null;
+        }
+        return rolNombre.trim().toUpperCase()
+                .replace("ADMINISTRADOR GLOBAL", "ADMIN_GLOBAL")
+                .replace("ADMINISTRADOR DE UNIDAD", "ADMIN_UNIDAD")
+                .replace("ADMIN DE UNIDAD", "ADMIN_UNIDAD")
+                .replace(" ", "_");
+    }
+
     @Transactional
     public Map<String, Object> darDeBajaUsuario(@NonNull Integer id, String authUsername) {
         if (authUsername == null || authUsername.trim().isEmpty()) {

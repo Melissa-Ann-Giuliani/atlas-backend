@@ -29,4 +29,6 @@ public class AdminGlobalUpdateRequest {
 
     @NotNull(message = "El cargo es obligatorio")
     private CargoAdminGlobal cargoNombre;
+
+    private java.util.List<String> telefonos;
 }

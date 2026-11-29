@@ -164,6 +164,37 @@ public class UsuarioController {
         return dto;
     }
 
+    @GetMapping("/me")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<?> getCurrentUserProfile(org.springframework.security.core.Authentication authentication) {
+        try {
+            String authUsername = resolveAuthUsername(authentication);
+            if (authUsername == null || authUsername.isBlank()) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(new ErrorResponse("Usuario no autenticado"));
+            }
+            return ResponseEntity.ok(usuarioService.obtenerPerfilActual(authUsername));
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            String msg = e.getReason() != null ? e.getReason() : e.getMessage();
+            return ResponseEntity.status(e.getStatusCode()).body(new ErrorResponse(msg));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(new ErrorResponse(e.getMessage() != null ? e.getMessage() : "Error interno del servidor"));
+        }
+    }
+
+    private String resolveAuthUsername(org.springframework.security.core.Authentication authentication) {
+        String authUsername = authentication != null ? authentication.getName() : null;
+        if (authUsername == null) {
+            org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder
+                    .getContext().getAuthentication();
+            if (auth != null) {
+                authUsername = auth.getName();
+            }
+        }
+        return authUsername;
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN_GLOBAL') or hasRole('ADMINISTRADOR_GLOBAL') or hasRole('ADMIN_UNIDAD') or hasRole('ADMINISTRADOR_DE_UNIDAD') or hasRole('AUDITOR')")
     public ResponseEntity<?> getUsuarioById(@PathVariable @NonNull Integer id) {
@@ -175,8 +206,17 @@ public class UsuarioController {
             map.put("nombre", u.getNombre());
             map.put("apellido", u.getApellido());
             map.put("correo", u.getCorreo());
+            map.put("emailInstitucional", u.getCorreo());
             map.put("activo", u.getActivo());
             map.put("rol", u.getRol() != null ? u.getRol().getNombre() : null);
+
+            List<String> telefonos = safeCopyTelefonos(u.getTelefonosUsuario());
+            map.put("telefonos", telefonos);
+            if (u.getFechaCreacion() != null) {
+                String fechaStr = u.getFechaCreacion().toString();
+                map.put("fechaCreacion", fechaStr);
+                map.put("fechaIngreso", fechaStr);
+            }
 
             adminGlobalRepository.findById(id).ifPresent(ag -> {
                 if (ag.getCargoNombre() != null) {
@@ -189,13 +229,16 @@ public class UsuarioController {
                 if (au.getCargoNombre() != null) {
                     map.put("cargo", au.getCargoNombre().name());
                     map.put("cargoNombre", au.getCargoNombre().name());
+                    map.put("cargoLabel", au.getCargoNombre().getLabel());
                 }
                 if (au.getUnidad() != null) {
                     map.put("unidadId", au.getUnidad().getUnidadId());
                     map.put("unidad", au.getUnidad().getUnidadNombre());
+                    map.put("unidadNombre", au.getUnidad().getUnidadNombre());
                     if (au.getUnidad().getTipoUnidad() != null) {
                         map.put("dependencia", au.getUnidad().getTipoUnidad().getId());
                         map.put("tipoUnidadId", au.getUnidad().getTipoUnidad().getId());
+                        map.put("tipoUnidadNombre", au.getUnidad().getTipoUnidad().getTipoUnidadNombre());
                     }
                 }
             });
@@ -228,6 +271,12 @@ public class UsuarioController {
                 }
                 if (doc.getAntigPrevia() != null) {
                     map.put("antigPrevia", doc.getAntigPrevia());
+                }
+                if (telefonos.isEmpty()) {
+                    List<String> docTelefonos = safeCopyTelefonos(doc.getTelefonos());
+                    if (!docTelefonos.isEmpty()) {
+                        map.put("telefonos", docTelefonos);
+                    }
                 }
             });
 
@@ -320,7 +369,7 @@ public class UsuarioController {
     }
 
     @PutMapping("/admin-unidad/{id}")
-    @PreAuthorize("hasRole('ADMIN_GLOBAL') or hasRole('ADMINISTRADOR_GLOBAL')")
+    @PreAuthorize("hasRole('ADMIN_GLOBAL') or hasRole('ADMINISTRADOR_GLOBAL') or hasRole('ADMIN_UNIDAD') or hasRole('ADMINISTRADOR_DE_UNIDAD') or hasRole('ADMIN_DE_UNIDAD')")
     public ResponseEntity<?> modificarAdminUnidad(
             @PathVariable @NonNull Integer id,
             @Valid @RequestBody AdminUnidadUpdateRequest request,
@@ -521,6 +570,17 @@ public class UsuarioController {
         }
     }
 
+    private List<String> safeCopyTelefonos(List<String> telefonos) {
+        if (telefonos == null) {
+            return new java.util.ArrayList<>();
+        }
+        try {
+            return new java.util.ArrayList<>(telefonos);
+        } catch (Exception e) {
+            return new java.util.ArrayList<>();
+        }
+    }
+
     private java.util.Map<String, Object> buildAdminUnidadMap(AdminUnidad au) {
         java.util.Map<String, Object> map = new java.util.HashMap<>();
         if (au == null) {
@@ -532,21 +592,31 @@ public class UsuarioController {
         map.put("nombre", au.getNombre());
         map.put("apellido", au.getApellido());
         map.put("correo", au.getCorreo());
+        map.put("emailInstitucional", au.getCorreo());
         map.put("activo", au.getActivo());
+        map.put("telefonos", safeCopyTelefonos(au.getTelefonosUsuario()));
+        if (au.getFechaCreacion() != null) {
+            String fechaStr = au.getFechaCreacion().toString();
+            map.put("fechaCreacion", fechaStr);
+            map.put("fechaIngreso", fechaStr);
+        }
         if (au.getRol() != null) {
             map.put("rol", au.getRol().getNombre());
         }
         if (au.getCargoNombre() != null) {
             map.put("cargoNombre", au.getCargoNombre().name());
             map.put("cargo", au.getCargoNombre().name());
+            map.put("cargoLabel", au.getCargoNombre().getLabel());
         }
         if (au.getUnidad() != null) {
             map.put("unidadId", au.getUnidad().getUnidadId());
             map.put("unidad", au.getUnidad().getUnidadNombre());
+            map.put("unidadNombre", au.getUnidad().getUnidadNombre());
             try {
                 if (au.getUnidad().getTipoUnidad() != null) {
                     map.put("tipoUnidadId", au.getUnidad().getTipoUnidad().getId());
                     map.put("dependencia", au.getUnidad().getTipoUnidad().getId());
+                    map.put("tipoUnidadNombre", au.getUnidad().getTipoUnidad().getTipoUnidadNombre());
                 }
             } catch (Exception ignored) {
             }
@@ -565,7 +635,14 @@ public class UsuarioController {
         map.put("nombre", ag.getNombre());
         map.put("apellido", ag.getApellido());
         map.put("correo", ag.getCorreo());
+        map.put("emailInstitucional", ag.getCorreo());
         map.put("activo", ag.getActivo());
+        map.put("telefonos", safeCopyTelefonos(ag.getTelefonosUsuario()));
+        if (ag.getFechaCreacion() != null) {
+            String fechaStr = ag.getFechaCreacion().toString();
+            map.put("fechaCreacion", fechaStr);
+            map.put("fechaIngreso", fechaStr);
+        }
         if (ag.getRol() != null) {
             map.put("rol", ag.getRol().getNombre());
         }

@@ -106,6 +106,19 @@ public class AdminUnidadService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Administrador de Unidad no encontrado"));
 
+        if (isAdminUnidadRole(usuarioResponsable)) {
+            if (!Objects.equals(usuarioResponsable.getId(), id)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "No tiene permisos para modificar el perfil de otro usuario");
+            }
+            Integer unidadActualId = adminUnidad.getUnidad() != null ? adminUnidad.getUnidad().getUnidadId() : null;
+            if (unidadActualId != null && request.getUnidadId() != null
+                    && !Objects.equals(unidadActualId, request.getUnidadId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "No tiene permisos para cambiar su propia unidad académica");
+            }
+        }
+
         String nuevoUsername = request.getUsername() != null ? request.getUsername().trim() : null;
         String nuevoCorreo = request.getCorreo() != null ? request.getCorreo().trim() : null;
 
@@ -155,10 +168,59 @@ public class AdminUnidadService {
         adminUnidad.setCorreo(nuevoCorreo);
         adminUnidad.setCargoNombre(request.getCargoNombre());
         adminUnidad.setUnidad(nuevaUnidad);
+
+        if (request.getTelefonos() != null) {
+            java.util.List<String> telefonosSanitizados = sanitizeTelefonos(request.getTelefonos());
+            String anteriores = adminUnidad.getTelefonosUsuario() != null
+                    ? String.join(", ", adminUnidad.getTelefonosUsuario())
+                    : "";
+            String nuevos = String.join(", ", telefonosSanitizados);
+            cambioService.registrarCambio("admin_de_unidad", "telefonos", anteriores, nuevos,
+                    TipoOperacion.MODIFICACION, usuarioResponsable, adminUnidad, nuevaUnidad);
+            adminUnidad.setTelefonosUsuario(telefonosSanitizados);
+        }
+
         if (unidadCambio) {
             adminUnidad.incrementTokenVersion();
         }
 
         return adminUnidadRepository.save(adminUnidad);
+    }
+
+    private boolean isAdminUnidadRole(Usuario usuario) {
+        if (usuario == null) {
+            return false;
+        }
+        if (usuario instanceof AdminUnidad) {
+            return true;
+        }
+        if (usuario.getRol() == null || usuario.getRol().getNombre() == null) {
+            return false;
+        }
+        String rolNombre = usuario.getRol().getNombre().trim();
+        return rolNombre.equalsIgnoreCase("Admin de unidad")
+                || rolNombre.equalsIgnoreCase("Administrador de Unidad")
+                || rolNombre.equalsIgnoreCase("ADMIN_UNIDAD")
+                || rolNombre.equalsIgnoreCase("ADMIN_DE_UNIDAD")
+                || rolNombre.equalsIgnoreCase("ADMINISTRADOR_DE_UNIDAD");
+    }
+
+    private java.util.List<String> sanitizeTelefonos(java.util.List<String> telefonos) {
+        java.util.LinkedHashSet<String> cleaned = new java.util.LinkedHashSet<>();
+        for (String tel : telefonos) {
+            if (tel == null) {
+                continue;
+            }
+            String trimmed = tel.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (trimmed.length() > 20) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Cada teléfono no puede superar los 20 caracteres");
+            }
+            cleaned.add(trimmed);
+        }
+        return new java.util.ArrayList<>(cleaned);
     }
 }
