@@ -20,6 +20,10 @@ public interface DocenteRepository extends JpaRepository<Docente, Integer> {
 
     java.util.List<Docente> findByEstadoIgnoreCase(String estado);
 
+    @org.springframework.data.jpa.repository.Query("SELECT d.id, d.estado FROM Docente d WHERE d.id IN :ids")
+    java.util.List<Object[]> findHistorialEstadosByIds(
+            @org.springframework.data.repository.query.Param("ids") java.util.List<Integer> ids);
+
     @org.springframework.data.jpa.repository.Query(
         value = """
             SELECT d.id AS usuarioId, d.legajo AS legajo, d.nombre AS nombre, d.apellido AS apellido,

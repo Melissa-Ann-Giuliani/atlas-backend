@@ -23,8 +23,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.*;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Service
 public class UsuarioService {
@@ -60,6 +58,8 @@ public class UsuarioService {
     private static final Set<String> INACTIVE_CARGO_ESTADOS = Set.of("dado de baja", "inactivo", "baja", "finalizado", "libre");
 
     private record CargoConDesignacion(Designacion designacion, Cargo cargo) {}
+
+    private record AdminUnidadHistorialInfo(CargoAdminUnidad cargoNombre, String unidadNombre) {}
 
     private static final Comparator<CargoConDesignacion> CARGO_RECENCY_COMPARATOR = Comparator
             .<CargoConDesignacion, LocalDate>comparing(
@@ -348,13 +348,11 @@ public class UsuarioService {
             if (authUserId == null) {
                 return Page.empty(effectivePageable);
             }
-            Optional<AdminUnidad> adminUnidadOpt = adminUnidadRepository.findById(authUserId);
-            if (adminUnidadOpt.isEmpty()
-                    || adminUnidadOpt.get().getUnidad() == null
-                    || adminUnidadOpt.get().getUnidad().getUnidadId() == null) {
+            Optional<Integer> unidadIdOpt = adminUnidadRepository.findUnidadIdByUsuarioId(authUserId);
+            if (unidadIdOpt.isEmpty() || unidadIdOpt.get() == null) {
                 return Page.empty(effectivePageable);
             }
-            effectiveUnidadId = adminUnidadOpt.get().getUnidad().getUnidadId();
+            effectiveUnidadId = unidadIdOpt.get();
         } else if ("ADMIN_GLOBAL".equals(normalizedAuthRole) || "AUDITOR".equals(normalizedAuthRole)) {
             effectiveUnidadId = unidadId;
         } else {
@@ -382,32 +380,44 @@ public class UsuarioService {
             }
         }
 
-        Map<Integer, AdminGlobal> adminGlobals = userIds.isEmpty() ? Map.of()
-                : adminGlobalRepository.findAllById(userIds).stream()
-                        .filter(a -> a != null && a.getId() != null)
-                        .collect(Collectors.toMap(a -> a.getId(), Function.identity(), (a, b) -> a));
+        Map<Integer, CargoAdminGlobal> adminGlobalCargos = new HashMap<>();
+        Map<Integer, AdminUnidadHistorialInfo> adminUnidadInfos = new HashMap<>();
+        Map<Integer, CargoAuditor> auditorCargos = new HashMap<>();
+        Map<Integer, String> docenteEstados = new HashMap<>();
 
-        Map<Integer, AdminUnidad> adminUnidades = userIds.isEmpty() ? Map.of()
-                : adminUnidadRepository.findAllById(userIds).stream()
-                        .filter(a -> a != null && a.getId() != null)
-                        .collect(Collectors.toMap(a -> a.getId(), Function.identity(), (a, b) -> a));
+        if (!userIds.isEmpty()) {
+            for (Object[] row : adminGlobalRepository.findCargoNombresByIds(userIds)) {
+                if (row != null && row.length >= 2 && row[0] instanceof Integer uid) {
+                    adminGlobalCargos.putIfAbsent(uid, (CargoAdminGlobal) row[1]);
+                }
+            }
 
-        Map<Integer, Auditor> auditores = userIds.isEmpty() ? Map.of()
-                : auditorRepository.findAllById(userIds).stream()
-                        .filter(a -> a != null && a.getId() != null)
-                        .collect(Collectors.toMap(a -> a.getId(), Function.identity(), (a, b) -> a));
+            for (Object[] row : adminUnidadRepository.findHistorialInfoByIds(userIds)) {
+                if (row != null && row.length >= 3 && row[0] instanceof Integer uid) {
+                    adminUnidadInfos.putIfAbsent(uid,
+                            new AdminUnidadHistorialInfo((CargoAdminUnidad) row[1], (String) row[2]));
+                }
+            }
 
-        Map<Integer, Docente> docentes = userIds.isEmpty() ? Map.of()
-                : docenteRepository.findAllById(userIds).stream()
-                        .filter(d -> d != null && d.getId() != null)
-                        .collect(Collectors.toMap(d -> d.getId(), Function.identity(), (a, b) -> a));
+            for (Object[] row : auditorRepository.findCargoNombresByIds(userIds)) {
+                if (row != null && row.length >= 2 && row[0] instanceof Integer uid) {
+                    auditorCargos.putIfAbsent(uid, (CargoAuditor) row[1]);
+                }
+            }
+
+            for (Object[] row : docenteRepository.findHistorialEstadosByIds(userIds)) {
+                if (row != null && row.length >= 2 && row[0] instanceof Integer uid) {
+                    docenteEstados.putIfAbsent(uid, (String) row[1]);
+                }
+            }
+        }
 
         Map<Integer, List<Designacion>> designacionesByUserId = new HashMap<>();
         Map<Integer, List<Cargo>> cargosByDesignacionId = new HashMap<>();
         Map<Integer, List<Licencia>> licenciasByDesignacionId = new HashMap<>();
 
-        if (!docentes.isEmpty()) {
-            List<Integer> docenteIds = new ArrayList<>(docentes.keySet());
+        if (!docenteEstados.isEmpty()) {
+            List<Integer> docenteIds = new ArrayList<>(docenteEstados.keySet());
             List<Designacion> designaciones = designacionRepository.findByUsuarioIdIn(docenteIds);
             List<Integer> designacionIds = new ArrayList<>();
             for (Designacion des : designaciones) {
@@ -442,13 +452,16 @@ public class UsuarioService {
 
         List<UsuarioHistorialDTO> dtos = new ArrayList<>(usuarios.size());
         for (Usuario u : usuarios) {
+            Integer uid = u.getId();
+            boolean isDocente = uid != null && docenteEstados.containsKey(uid);
             dtos.add(mapToHistorialDTO(
                     u,
-                    adminGlobals.get(u.getId()),
-                    adminUnidades.get(u.getId()),
-                    auditores.get(u.getId()),
-                    docentes.get(u.getId()),
-                    designacionesByUserId.getOrDefault(u.getId(), List.of()),
+                    uid != null ? adminGlobalCargos.get(uid) : null,
+                    uid != null ? adminUnidadInfos.get(uid) : null,
+                    uid != null ? auditorCargos.get(uid) : null,
+                    isDocente,
+                    isDocente ? docenteEstados.get(uid) : null,
+                    uid != null ? designacionesByUserId.getOrDefault(uid, List.of()) : List.of(),
                     cargosByDesignacionId,
                     licenciasByDesignacionId,
                     today));
@@ -469,10 +482,11 @@ public class UsuarioService {
 
     private UsuarioHistorialDTO mapToHistorialDTO(
             Usuario u,
-            AdminGlobal ag,
-            AdminUnidad au,
-            Auditor aud,
-            Docente doc,
+            CargoAdminGlobal agCargo,
+            AdminUnidadHistorialInfo auInfo,
+            CargoAuditor audCargo,
+            boolean isDocente,
+            String docenteEstado,
             List<Designacion> docDesigs,
             Map<Integer, List<Cargo>> cargosByDesigId,
             Map<Integer, List<Licencia>> licenciasByDesigId,
@@ -485,9 +499,9 @@ public class UsuarioService {
             }
         }
 
-        String estado = deriveHistorialEstado(u, doc, docLicencias, today);
-        String cargo = resolveHistorialCargo(ag, au, aud, doc, docDesigs, cargosByDesigId, today);
-        String unidad = resolveHistorialUnidad(au, doc, docDesigs, cargosByDesigId, today);
+        String estado = deriveHistorialEstado(u, isDocente, docenteEstado, docLicencias, today);
+        String cargo = resolveHistorialCargo(agCargo, auInfo, audCargo, isDocente, docDesigs, cargosByDesigId, today);
+        String unidad = resolveHistorialUnidad(auInfo, isDocente, docDesigs, cargosByDesigId, today);
 
         return UsuarioHistorialDTO.builder()
                 .id(u.getId())
@@ -503,13 +517,18 @@ public class UsuarioService {
                 .build();
     }
 
-    private String deriveHistorialEstado(Usuario u, Docente doc, List<Licencia> docLicencias, LocalDate today) {
+    private String deriveHistorialEstado(
+            Usuario u,
+            boolean isDocente,
+            String docenteEstado,
+            List<Licencia> docLicencias,
+            LocalDate today) {
         if (!Boolean.TRUE.equals(u.getActivo())) {
             return "Dado de baja";
         }
-        if (doc != null) {
-            boolean estadoDocenteLicencia = doc.getEstado() != null
-                    && doc.getEstado().trim().equalsIgnoreCase("Licencia");
+        if (isDocente) {
+            boolean estadoDocenteLicencia = docenteEstado != null
+                    && docenteEstado.trim().equalsIgnoreCase("Licencia");
             boolean tieneLicenciaVigente = docLicencias.stream()
                     .anyMatch(l -> LicenciaExpirationService.isLicenciaActiva(l, today));
             if (estadoDocenteLicencia || tieneLicenciaVigente) {
@@ -520,23 +539,23 @@ public class UsuarioService {
     }
 
     private String resolveHistorialCargo(
-            AdminGlobal ag,
-            AdminUnidad au,
-            Auditor aud,
-            Docente doc,
+            CargoAdminGlobal agCargo,
+            AdminUnidadHistorialInfo auInfo,
+            CargoAuditor audCargo,
+            boolean isDocente,
             List<Designacion> docDesigs,
             Map<Integer, List<Cargo>> cargosByDesigId,
             LocalDate today) {
-        if (ag != null && ag.getCargoNombre() != null) {
-            return ag.getCargoNombre().getLabel();
+        if (agCargo != null) {
+            return agCargo.getLabel();
         }
-        if (au != null && au.getCargoNombre() != null) {
-            return au.getCargoNombre().getLabel();
+        if (auInfo != null && auInfo.cargoNombre() != null) {
+            return auInfo.cargoNombre().getLabel();
         }
-        if (aud != null && aud.getCargoNombre() != null) {
-            return aud.getCargoNombre().getLabel();
+        if (audCargo != null) {
+            return audCargo.getLabel();
         }
-        if (doc != null) {
+        if (isDocente) {
             List<CargoConDesignacion> allCargos = collectCargosConDesignacion(docDesigs, cargosByDesigId);
             if (allCargos.isEmpty()) {
                 return null;
@@ -566,15 +585,15 @@ public class UsuarioService {
     }
 
     private String resolveHistorialUnidad(
-            AdminUnidad au,
-            Docente doc,
+            AdminUnidadHistorialInfo auInfo,
+            boolean isDocente,
             List<Designacion> docDesigs,
             Map<Integer, List<Cargo>> cargosByDesigId,
             LocalDate today) {
-        if (au != null && au.getUnidad() != null) {
-            return au.getUnidad().getUnidadNombre();
+        if (auInfo != null && auInfo.unidadNombre() != null && !auInfo.unidadNombre().trim().isEmpty()) {
+            return auInfo.unidadNombre();
         }
-        if (doc != null) {
+        if (isDocente) {
             List<CargoConDesignacion> allCargos = collectCargosConDesignacion(docDesigs, cargosByDesigId);
             if (allCargos.isEmpty()) {
                 return null;

@@ -478,10 +478,17 @@ public class UsuarioServiceTest {
         when(usuarioRepository.findByUsername("superadmin")).thenReturn(Optional.of(adminUser));
         when(usuarioRepository.findHistorialUsuarios(isNull(), isNull(), isNull(), eq(1), any(LocalDate.class), eq(pageable)))
                 .thenReturn(new PageImpl<>(pageUsers, pageable, pageUsers.size()));
-        when(adminGlobalRepository.findAllById(anyList())).thenReturn(List.of(ag));
-        when(adminUnidadRepository.findAllById(anyList())).thenReturn(List.of(au));
-        when(auditorRepository.findAllById(anyList())).thenReturn(List.of(aud));
-        when(docenteRepository.findAllById(anyList())).thenReturn(List.of(docLic, docBaja, docSinCargo));
+        when(adminGlobalRepository.findCargoNombresByIds(anyList()))
+                .thenReturn(List.<Object[]>of(new Object[] { 100, CargoAdminGlobal.DIRECCION_DE_PERSONAL }));
+        when(adminUnidadRepository.findHistorialInfoByIds(anyList()))
+                .thenReturn(List.<Object[]>of(new Object[] { 101, CargoAdminUnidad.DIRECTOR, "Informática" }));
+        when(auditorRepository.findCargoNombresByIds(anyList()))
+                .thenReturn(List.<Object[]>of(new Object[] { 102, CargoAuditor.DECANO }));
+        when(docenteRepository.findHistorialEstadosByIds(anyList()))
+                .thenReturn(List.<Object[]>of(
+                        new Object[] { 103, "Activo" },
+                        new Object[] { 104, "Inactivo" },
+                        new Object[] { 105, "Licencia" }));
         when(designacionRepository.findByUsuarioIdIn(anyList())).thenReturn(List.of(desActiva1, desActiva2, desHistorica));
         when(cargoRepository.findByDesignacionDesignacionIdIn(anyList())).thenReturn(List.of(cargo1, cargo2, cargoHist));
         when(licenciaRepository.findByDesignacionDesignacionIdIn(anyList())).thenReturn(List.of(licActiva));
@@ -569,7 +576,7 @@ public class UsuarioServiceTest {
 
         Pageable pageable = PageRequest.of(0, 20);
         when(usuarioRepository.findByUsername("admin.mat")).thenReturn(Optional.of(authAdminUnidad));
-        when(adminUnidadRepository.findById(50)).thenReturn(Optional.of(authAdminUnidad));
+        when(adminUnidadRepository.findUnidadIdByUsuarioId(50)).thenReturn(Optional.of(7));
         when(usuarioRepository.findHistorialUsuarios(isNull(), isNull(), isNull(), eq(7), any(LocalDate.class), eq(pageable)))
                 .thenReturn(Page.empty(pageable));
 
@@ -591,7 +598,7 @@ public class UsuarioServiceTest {
 
         Pageable pageable = PageRequest.of(0, 20);
         when(usuarioRepository.findByUsername("admin.sinunidad")).thenReturn(Optional.of(authSinUnidad));
-        when(adminUnidadRepository.findById(51)).thenReturn(Optional.of(authSinUnidad));
+        when(adminUnidadRepository.findUnidadIdByUsuarioId(51)).thenReturn(Optional.empty());
 
         Page<UsuarioHistorialDTO> result = usuarioService.consultarHistorialUsuarios(
                 null, null, null, 2, pageable, "admin.sinunidad");

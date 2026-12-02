@@ -728,4 +728,37 @@ public class UsuarioControllerTest {
                 mockMvc.perform(get("/api/usuarios/historial/exportar").param("formato", "xlsx"))
                                 .andExpect(status().isOk());
         }
+
+        @Test
+        @WithMockUser(username = "admin_global", roles = "ADMIN_GLOBAL")
+        public void testGetHistorialUsuarios_LargePageSize1000_Success() throws Exception {
+                org.springframework.data.domain.Pageable expectedPageable = org.springframework.data.domain.PageRequest
+                                .of(0, 1000);
+                when(usuarioService.consultarHistorialUsuarios(
+                                eq(null), eq(null), eq(null), eq(null), eq(expectedPageable), eq("admin_global")))
+                                .thenReturn(org.springframework.data.domain.Page.empty(expectedPageable));
+
+                mockMvc.perform(get("/api/usuarios/historial")
+                                .param("page", "0")
+                                .param("size", "1000"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.size").value(1000));
+        }
+
+        @Test
+        @WithMockUser(username = "admin_global", roles = "ADMIN_GLOBAL")
+        public void testGetHistorialUsuarios_InvalidPaginationParams_SanitizedToDefaults() throws Exception {
+                org.springframework.data.domain.Pageable expectedPageable = org.springframework.data.domain.PageRequest
+                                .of(0, 20);
+                when(usuarioService.consultarHistorialUsuarios(
+                                eq(null), eq(null), eq(null), eq(null), eq(expectedPageable), eq("admin_global")))
+                                .thenReturn(org.springframework.data.domain.Page.empty(expectedPageable));
+
+                mockMvc.perform(get("/api/usuarios/historial")
+                                .param("page", "-1")
+                                .param("size", "0"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.number").value(0))
+                                .andExpect(jsonPath("$.size").value(20));
+        }
 }

@@ -66,7 +66,9 @@ public class UsuarioController {
                 : (search != null ? search.trim() : null);
         String cleanRol = (rol != null && rol.trim().isEmpty()) ? null : (rol != null ? rol.trim() : null);
 
-        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size);
+        int safePage = Math.max(page, 0);
+        int safeSize = size > 0 ? size : 20;
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(safePage, safeSize);
         org.springframework.data.domain.Page<Usuario> usuariosPage = usuarioRepository.searchUsuarios(cleanSearch,
                 cleanRol, pageable);
 
@@ -136,7 +138,9 @@ public class UsuarioController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             org.springframework.security.core.Authentication authentication) {
-        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size);
+        int safePage = Math.max(page, 0);
+        int safeSize = size > 0 ? size : 20;
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(safePage, safeSize);
         String authUsername = resolveAuthUsername(authentication);
         org.springframework.data.domain.Page<UsuarioHistorialDTO> result = usuarioService.consultarHistorialUsuarios(
                 search, rol, estado, unidadId, pageable, authUsername);

@@ -134,6 +134,7 @@ Expose dedicated REST API endpoints (`GET /api/usuarios/historial` and `GET /api
 | 5 | Success | User who never logged in | `ultimoAcceso` is `null` without error |
 | 6 | Error | `DOCENTE` calls `GET /api/usuarios/historial` | `403 Forbidden` |
 | 7 | Error | Unauthenticated request to `GET /api/usuarios/historial` | `401 Unauthorized` |
+| 8 | Regression | Dual-role user present in both `admin_de_unidad` and `docentes` (e.g. `mgomez`), queried with all filters `null`, `size=1000`, authenticated as that `ADMIN_UNIDAD`, and exported via `/exportar` (unpaged) | `200 OK` with no `WrongClassException` or PostgreSQL untyped-null parameter error |
 
 ---
 
@@ -147,4 +148,5 @@ Expose dedicated REST API endpoints (`GET /api/usuarios/historial` and `GET /api
 # Non-functional notes
 
 - **Security:** Unit scoping for `ADMIN_UNIDAD` MUST be enforced server-side from the authenticated user's record in `AdminUnidadRepository`, never trusting a client-supplied `unidadId` parameter.
-- **Performance:** Avoid N+1 queries when resolving subtype details (`AdminGlobal`, `AdminUnidad`, `Auditor`, `Docente`, active `Licencia`, and `Cargo`) by batch-fetching by the page's user IDs (`findAllById(userIds)` / `IN (:userIds)` queries) instead of issuing 4–6 queries per row.
+- **Performance & JOINED Inheritance Safety:** Avoid N+1 queries and Hibernate `WrongClassException` (for dual-role users present in more than one `JOINED` subtype table, such as `admin_de_unidad` + `docentes`) by resolving subtype details (`AdminGlobal`, `AdminUnidad`, `Auditor`, `Docente`) and `ADMIN_UNIDAD` unit IDs via lightweight scalar JPQL projections (`IN (:ids)` / `findUnidadIdByUsuarioId`) instead of entity-hydrating `findAllById`/`findById` calls in the same persistence context. Use `@EntityGraph(attributePaths = {"designacion", "categoria", "unidad"})` on `CargoRepository.findByDesignacionDesignacionIdIn` so large page sizes (`size=1000` for client-side column sorting) and unpaged `/exportar` requests run without N+1 lazy loads.
+- **PostgreSQL Compatibility:** Optional nullable filter parameters in `UsuarioRepository.findHistorialUsuarios` (`:rol`, `:search`, `:unidadId`, `:estado`) MUST use explicit JPQL `CAST(:param AS ...)` expressions in both `value` and `countQuery` so Hibernate 6 + PostgreSQL never fails with untyped-null parameter errors.

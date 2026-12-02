@@ -327,5 +327,41 @@ class UsuarioHistorialJpaIntegrationTest {
         Page<UsuarioHistorialDTO> activoPage = usuarioService.consultarHistorialUsuarios(
                 "RF38", null, "Activo", null, PageRequest.of(0, 20), "rf38_ag");
         assertEquals(4, activoPage.getTotalElements());
+
+        // 6. Dual-role user present in BOTH admin_de_unidad AND docentes (like mgomez in init-atlas-db.sql)
+        // Must NOT throw WrongClassException in consultarHistorialUsuarios (size=1000 or auth as dual-role) nor in export
+        entityManager.createNativeQuery("""
+                INSERT INTO docentes (usuario_id, docente_legajo, docente_dni, docente_cuil,
+                                      docente_email_institucional, docente_fecha_ingreso, docente_estado)
+                VALUES (:uid, 998877, 33111222, 27331112223, 'rf38_au1_doc@test.com', DATE '2020-01-01', 'Activo')
+                """)
+                .setParameter("uid", adminU1.getId())
+                .executeUpdate();
+        entityManager.flush();
+        entityManager.clear();
+
+        // 6a. Query with ALL filters null and size=1000 as ADMIN_GLOBAL
+        Page<UsuarioHistorialDTO> allNullPage = usuarioService.consultarHistorialUsuarios(
+                null, null, null, null, PageRequest.of(0, 1000), "rf38_ag");
+        assertTrue(allNullPage.getTotalElements() >= 6);
+        UsuarioHistorialDTO dualUserDto = allNullPage.getContent().stream()
+                .filter(dto -> adminU1.getId().equals(dto.getId()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("Director", dualUserDto.getCargo());
+        assertEquals("Unidad Uno Hist", dualUserDto.getUnidad());
+        assertEquals("Activo", dualUserDto.getEstado());
+
+        // 6b. Query logged in AS the dual-role ADMIN_UNIDAD user
+        entityManager.clear();
+        Page<UsuarioHistorialDTO> dualAuthPage = usuarioService.consultarHistorialUsuarios(
+                null, null, null, null, PageRequest.of(0, 1000), "rf38_au1");
+        assertEquals(3, dualAuthPage.getTotalElements());
+
+        // 6c. Export (unpaged) with all filters null
+        entityManager.clear();
+        List<UsuarioHistorialDTO> exported = usuarioService.obtenerHistorialUsuariosParaExportar(
+                null, null, null, null, "rf38_ag");
+        assertTrue(exported.size() >= 6);
     }
 }

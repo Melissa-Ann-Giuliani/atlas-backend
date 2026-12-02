@@ -40,11 +40,11 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
         value = """
             SELECT u FROM Usuario u
             JOIN u.rol r
-            WHERE (:rol IS NULL OR UPPER(r.nombre) = UPPER(:rol)
-                   OR (:rol = 'ADMIN_GLOBAL' AND (UPPER(r.nombre) = 'ADMIN_GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR_GLOBAL'))
-                   OR (:rol = 'ADMIN_UNIDAD' AND (UPPER(r.nombre) = 'ADMIN_UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR DE UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR_DE_UNIDAD' OR UPPER(r.nombre) = 'ADMIN DE UNIDAD' OR UPPER(r.nombre) = 'ADMIN_DE_UNIDAD'))
-                   OR (:rol = 'AUDITOR' AND UPPER(r.nombre) = 'AUDITOR')
-                   OR (:rol = 'DOCENTE' AND UPPER(r.nombre) = 'DOCENTE'))
+            WHERE (CAST(:rol AS string) IS NULL OR UPPER(r.nombre) = UPPER(CAST(:rol AS string))
+                   OR (CAST(:rol AS string) = 'ADMIN_GLOBAL' AND (UPPER(r.nombre) = 'ADMIN_GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR_GLOBAL'))
+                   OR (CAST(:rol AS string) = 'ADMIN_UNIDAD' AND (UPPER(r.nombre) = 'ADMIN_UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR DE UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR_DE_UNIDAD' OR UPPER(r.nombre) = 'ADMIN DE UNIDAD' OR UPPER(r.nombre) = 'ADMIN_DE_UNIDAD'))
+                   OR (CAST(:rol AS string) = 'AUDITOR' AND UPPER(r.nombre) = 'AUDITOR')
+                   OR (CAST(:rol AS string) = 'DOCENTE' AND UPPER(r.nombre) = 'DOCENTE'))
               AND (CAST(:search AS string) IS NULL OR (
                    LOWER(u.nombre) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
                    OR LOWER(u.apellido) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
@@ -52,21 +52,21 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
                    OR LOWER(u.username) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
                    OR LOWER(u.correo) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
               ))
-              AND (:unidadId IS NULL
+              AND (CAST(:unidadId AS integer) IS NULL
                    OR EXISTS (
                        SELECT 1 FROM AdminUnidad au
-                       WHERE au.id = u.id AND au.unidad.unidadId = :unidadId
+                       WHERE au.id = u.id AND au.unidad.unidadId = CAST(:unidadId AS integer)
                    )
                    OR EXISTS (
                        SELECT 1 FROM Docente doc, com.atlas.atlas_backend.designacion.Designacion des, com.atlas.atlas_backend.cargo.Cargo c
                        WHERE doc.id = u.id
                          AND des.usuarioId = doc.id
                          AND c.designacion = des
-                         AND c.unidad.unidadId = :unidadId
+                         AND c.unidad.unidadId = CAST(:unidadId AS integer)
                    ))
-              AND (:estado IS NULL
-                   OR (:estado = 'Dado de baja' AND u.activo = false)
-                   OR (:estado = 'De licencia' AND u.activo = true AND (
+              AND (CAST(:estado AS string) IS NULL
+                   OR (CAST(:estado AS string) = 'Dado de baja' AND u.activo = false)
+                   OR (CAST(:estado AS string) = 'De licencia' AND u.activo = true AND (
                        EXISTS (SELECT 1 FROM Docente doc WHERE doc.id = u.id AND LOWER(doc.estado) = 'licencia')
                        OR EXISTS (
                            SELECT 1 FROM Docente doc, com.atlas.atlas_backend.designacion.Designacion des, com.atlas.atlas_backend.licencia.Licencia l
@@ -78,7 +78,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
                              AND (COALESCE(l.fechaFin, l.fechaFinEstim) IS NULL OR :today <= COALESCE(l.fechaFin, l.fechaFinEstim))
                        )
                    ))
-                   OR (:estado = 'Activo' AND u.activo = true AND NOT (
+                   OR (CAST(:estado AS string) = 'Activo' AND u.activo = true AND NOT (
                        EXISTS (SELECT 1 FROM Docente doc WHERE doc.id = u.id AND LOWER(doc.estado) = 'licencia')
                        OR EXISTS (
                            SELECT 1 FROM Docente doc, com.atlas.atlas_backend.designacion.Designacion des, com.atlas.atlas_backend.licencia.Licencia l
@@ -95,11 +95,11 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
         countQuery = """
             SELECT COUNT(u) FROM Usuario u
             JOIN u.rol r
-            WHERE (:rol IS NULL OR UPPER(r.nombre) = UPPER(:rol)
-                   OR (:rol = 'ADMIN_GLOBAL' AND (UPPER(r.nombre) = 'ADMIN_GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR_GLOBAL'))
-                   OR (:rol = 'ADMIN_UNIDAD' AND (UPPER(r.nombre) = 'ADMIN_UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR DE UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR_DE_UNIDAD' OR UPPER(r.nombre) = 'ADMIN DE UNIDAD' OR UPPER(r.nombre) = 'ADMIN_DE_UNIDAD'))
-                   OR (:rol = 'AUDITOR' AND UPPER(r.nombre) = 'AUDITOR')
-                   OR (:rol = 'DOCENTE' AND UPPER(r.nombre) = 'DOCENTE'))
+            WHERE (CAST(:rol AS string) IS NULL OR UPPER(r.nombre) = UPPER(CAST(:rol AS string))
+                   OR (CAST(:rol AS string) = 'ADMIN_GLOBAL' AND (UPPER(r.nombre) = 'ADMIN_GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR_GLOBAL'))
+                   OR (CAST(:rol AS string) = 'ADMIN_UNIDAD' AND (UPPER(r.nombre) = 'ADMIN_UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR DE UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR_DE_UNIDAD' OR UPPER(r.nombre) = 'ADMIN DE UNIDAD' OR UPPER(r.nombre) = 'ADMIN_DE_UNIDAD'))
+                   OR (CAST(:rol AS string) = 'AUDITOR' AND UPPER(r.nombre) = 'AUDITOR')
+                   OR (CAST(:rol AS string) = 'DOCENTE' AND UPPER(r.nombre) = 'DOCENTE'))
               AND (CAST(:search AS string) IS NULL OR (
                    LOWER(u.nombre) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
                    OR LOWER(u.apellido) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
@@ -107,21 +107,21 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
                    OR LOWER(u.username) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
                    OR LOWER(u.correo) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
               ))
-              AND (:unidadId IS NULL
+              AND (CAST(:unidadId AS integer) IS NULL
                    OR EXISTS (
                        SELECT 1 FROM AdminUnidad au
-                       WHERE au.id = u.id AND au.unidad.unidadId = :unidadId
+                       WHERE au.id = u.id AND au.unidad.unidadId = CAST(:unidadId AS integer)
                    )
                    OR EXISTS (
                        SELECT 1 FROM Docente doc, com.atlas.atlas_backend.designacion.Designacion des, com.atlas.atlas_backend.cargo.Cargo c
                        WHERE doc.id = u.id
                          AND des.usuarioId = doc.id
                          AND c.designacion = des
-                         AND c.unidad.unidadId = :unidadId
+                         AND c.unidad.unidadId = CAST(:unidadId AS integer)
                    ))
-              AND (:estado IS NULL
-                   OR (:estado = 'Dado de baja' AND u.activo = false)
-                   OR (:estado = 'De licencia' AND u.activo = true AND (
+              AND (CAST(:estado AS string) IS NULL
+                   OR (CAST(:estado AS string) = 'Dado de baja' AND u.activo = false)
+                   OR (CAST(:estado AS string) = 'De licencia' AND u.activo = true AND (
                        EXISTS (SELECT 1 FROM Docente doc WHERE doc.id = u.id AND LOWER(doc.estado) = 'licencia')
                        OR EXISTS (
                            SELECT 1 FROM Docente doc, com.atlas.atlas_backend.designacion.Designacion des, com.atlas.atlas_backend.licencia.Licencia l
@@ -133,7 +133,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
                              AND (COALESCE(l.fechaFin, l.fechaFinEstim) IS NULL OR :today <= COALESCE(l.fechaFin, l.fechaFinEstim))
                        )
                    ))
-                   OR (:estado = 'Activo' AND u.activo = true AND NOT (
+                   OR (CAST(:estado AS string) = 'Activo' AND u.activo = true AND NOT (
                        EXISTS (SELECT 1 FROM Docente doc WHERE doc.id = u.id AND LOWER(doc.estado) = 'licencia')
                        OR EXISTS (
                            SELECT 1 FROM Docente doc, com.atlas.atlas_backend.designacion.Designacion des, com.atlas.atlas_backend.licencia.Licencia l
