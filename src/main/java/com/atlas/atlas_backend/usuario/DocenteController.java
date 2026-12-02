@@ -162,7 +162,7 @@ public class DocenteController {
                                         || "ROLE_AUDITOR".equalsIgnoreCase(role);
                             });
 
-            DocenteDetailsDTO dto = isOnlyDocente
+            DocenteDetailsDTO dto = (isOnlyDocente && authentication != null)
                     ? docenteService.getTeacherProfileForSelf(id, authentication.getName())
                     : docenteService.getTeacherProfile(id);
             return ResponseEntity.ok(dto);

@@ -2,10 +2,19 @@ package com.atlas.atlas_backend.usuario;
 
 import com.atlas.atlas_backend.cambio.CambioService;
 import com.atlas.atlas_backend.cambio.TipoOperacion;
+import com.atlas.atlas_backend.cargo.Cargo;
+import com.atlas.atlas_backend.cargo.CargoRepository;
 import com.atlas.atlas_backend.unidad.Unidad;
 import com.atlas.atlas_backend.designacion.Designacion;
 import com.atlas.atlas_backend.designacion.DesignacionRepository;
+import com.atlas.atlas_backend.licencia.Licencia;
+import com.atlas.atlas_backend.licencia.LicenciaExpirationService;
+import com.atlas.atlas_backend.licencia.LicenciaRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
@@ -14,6 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class UsuarioService {
@@ -37,9 +48,29 @@ public class UsuarioService {
     private DesignacionRepository designacionRepository;
 
     @Autowired
+    private CargoRepository cargoRepository;
+
+    @Autowired
+    private LicenciaRepository licenciaRepository;
+
+    @Autowired
     private CambioService cambioService;
 
     private static final Set<String> INACTIVE_DESIGNACION_ESTADOS = Set.of("finalizada", "cancelada", "baja");
+    private static final Set<String> INACTIVE_CARGO_ESTADOS = Set.of("dado de baja", "inactivo", "baja", "finalizado", "libre");
+
+    private record CargoConDesignacion(Designacion designacion, Cargo cargo) {}
+
+    private static final Comparator<CargoConDesignacion> CARGO_RECENCY_COMPARATOR = Comparator
+            .<CargoConDesignacion, LocalDate>comparing(
+                    item -> item.designacion() != null ? item.designacion().getDesignacionFechaInicio() : null,
+                    Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(
+                    item -> item.cargo() != null ? item.cargo().getFechaCreacion() : null,
+                    Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(
+                    item -> item.cargo() != null ? item.cargo().getId() : null,
+                    Comparator.nullsLast(Comparator.reverseOrder()));
 
     @Transactional(readOnly = true)
     public Map<String, Object> obtenerPerfilActual(String authUsername) {
@@ -156,11 +187,12 @@ public class UsuarioService {
         if (rolNombre == null) {
             return null;
         }
-        return rolNombre.trim().toUpperCase()
-                .replace("ADMINISTRADOR GLOBAL", "ADMIN_GLOBAL")
-                .replace("ADMINISTRADOR DE UNIDAD", "ADMIN_UNIDAD")
-                .replace("ADMIN DE UNIDAD", "ADMIN_UNIDAD")
-                .replace(" ", "_");
+        String normalized = rolNombre.trim().toUpperCase().replace(" ", "_");
+        return switch (normalized) {
+            case "ADMINISTRADOR_GLOBAL" -> "ADMIN_GLOBAL";
+            case "ADMINISTRADOR_DE_UNIDAD", "ADMIN_DE_UNIDAD" -> "ADMIN_UNIDAD";
+            default -> normalized;
+        };
     }
 
     @Transactional
@@ -290,5 +322,366 @@ public class UsuarioService {
         }
 
         return map;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<UsuarioHistorialDTO> consultarHistorialUsuarios(
+            String search,
+            String rol,
+            String estado,
+            Integer unidadId,
+            Pageable pageable,
+            String authUsername) {
+        if (authUsername == null || authUsername.trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no autenticado");
+        }
+
+        Usuario authUser = usuarioRepository.findByUsername(authUsername.trim())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario autenticado no encontrado"));
+
+        Pageable effectivePageable = pageable != null ? pageable : PageRequest.of(0, 20);
+        String normalizedAuthRole = normalizeRoleName(authUser.getRol() != null ? authUser.getRol().getNombre() : null);
+
+        Integer effectiveUnidadId;
+        if ("ADMIN_UNIDAD".equals(normalizedAuthRole)) {
+            Integer authUserId = authUser.getId();
+            if (authUserId == null) {
+                return Page.empty(effectivePageable);
+            }
+            Optional<AdminUnidad> adminUnidadOpt = adminUnidadRepository.findById(authUserId);
+            if (adminUnidadOpt.isEmpty()
+                    || adminUnidadOpt.get().getUnidad() == null
+                    || adminUnidadOpt.get().getUnidad().getUnidadId() == null) {
+                return Page.empty(effectivePageable);
+            }
+            effectiveUnidadId = adminUnidadOpt.get().getUnidad().getUnidadId();
+        } else if ("ADMIN_GLOBAL".equals(normalizedAuthRole) || "AUDITOR".equals(normalizedAuthRole)) {
+            effectiveUnidadId = unidadId;
+        } else {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "No tiene permisos para consultar el historial de usuarios");
+        }
+
+        String cleanSearch = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
+        String cleanRol = normalizeRoleFilter(rol);
+        String cleanEstado = normalizeEstadoFilter(estado);
+        LocalDate today = LocalDate.now();
+
+        Page<Usuario> usuariosPage = usuarioRepository.findHistorialUsuarios(
+                cleanSearch, cleanRol, cleanEstado, effectiveUnidadId, today, effectivePageable);
+
+        List<Usuario> usuarios = usuariosPage.getContent();
+        if (usuarios.isEmpty()) {
+            return new PageImpl<>(new ArrayList<>(), effectivePageable, usuariosPage.getTotalElements());
+        }
+
+        List<Integer> userIds = new ArrayList<>();
+        for (Usuario u : usuarios) {
+            if (u != null && u.getId() != null) {
+                userIds.add(u.getId());
+            }
+        }
+
+        Map<Integer, AdminGlobal> adminGlobals = userIds.isEmpty() ? Map.of()
+                : adminGlobalRepository.findAllById(userIds).stream()
+                        .filter(a -> a != null && a.getId() != null)
+                        .collect(Collectors.toMap(a -> a.getId(), Function.identity(), (a, b) -> a));
+
+        Map<Integer, AdminUnidad> adminUnidades = userIds.isEmpty() ? Map.of()
+                : adminUnidadRepository.findAllById(userIds).stream()
+                        .filter(a -> a != null && a.getId() != null)
+                        .collect(Collectors.toMap(a -> a.getId(), Function.identity(), (a, b) -> a));
+
+        Map<Integer, Auditor> auditores = userIds.isEmpty() ? Map.of()
+                : auditorRepository.findAllById(userIds).stream()
+                        .filter(a -> a != null && a.getId() != null)
+                        .collect(Collectors.toMap(a -> a.getId(), Function.identity(), (a, b) -> a));
+
+        Map<Integer, Docente> docentes = userIds.isEmpty() ? Map.of()
+                : docenteRepository.findAllById(userIds).stream()
+                        .filter(d -> d != null && d.getId() != null)
+                        .collect(Collectors.toMap(d -> d.getId(), Function.identity(), (a, b) -> a));
+
+        Map<Integer, List<Designacion>> designacionesByUserId = new HashMap<>();
+        Map<Integer, List<Cargo>> cargosByDesignacionId = new HashMap<>();
+        Map<Integer, List<Licencia>> licenciasByDesignacionId = new HashMap<>();
+
+        if (!docentes.isEmpty()) {
+            List<Integer> docenteIds = new ArrayList<>(docentes.keySet());
+            List<Designacion> designaciones = designacionRepository.findByUsuarioIdIn(docenteIds);
+            List<Integer> designacionIds = new ArrayList<>();
+            for (Designacion des : designaciones) {
+                if (des != null && des.getUsuarioId() != null) {
+                    designacionesByUserId.computeIfAbsent(des.getUsuarioId(), k -> new ArrayList<>()).add(des);
+                    if (des.getDesignacionId() != null) {
+                        designacionIds.add(des.getDesignacionId());
+                    }
+                }
+            }
+
+            if (!designacionIds.isEmpty()) {
+                for (Cargo cargo : cargoRepository.findByDesignacionDesignacionIdIn(designacionIds)) {
+                    if (cargo != null && cargo.getDesignacion() != null
+                            && cargo.getDesignacion().getDesignacionId() != null) {
+                        cargosByDesignacionId
+                                .computeIfAbsent(cargo.getDesignacion().getDesignacionId(), k -> new ArrayList<>())
+                                .add(cargo);
+                    }
+                }
+
+                for (Licencia licencia : licenciaRepository.findByDesignacionDesignacionIdIn(designacionIds)) {
+                    if (licencia != null && licencia.getDesignacion() != null
+                            && licencia.getDesignacion().getDesignacionId() != null) {
+                        licenciasByDesignacionId
+                                .computeIfAbsent(licencia.getDesignacion().getDesignacionId(), k -> new ArrayList<>())
+                                .add(licencia);
+                    }
+                }
+            }
+        }
+
+        List<UsuarioHistorialDTO> dtos = new ArrayList<>(usuarios.size());
+        for (Usuario u : usuarios) {
+            dtos.add(mapToHistorialDTO(
+                    u,
+                    adminGlobals.get(u.getId()),
+                    adminUnidades.get(u.getId()),
+                    auditores.get(u.getId()),
+                    docentes.get(u.getId()),
+                    designacionesByUserId.getOrDefault(u.getId(), List.of()),
+                    cargosByDesignacionId,
+                    licenciasByDesignacionId,
+                    today));
+        }
+
+        return new PageImpl<>(dtos, effectivePageable, usuariosPage.getTotalElements());
+    }
+
+    @Transactional(readOnly = true)
+    public List<UsuarioHistorialDTO> obtenerHistorialUsuariosParaExportar(
+            String search,
+            String rol,
+            String estado,
+            Integer unidadId,
+            String authUsername) {
+        return consultarHistorialUsuarios(search, rol, estado, unidadId, Pageable.unpaged(), authUsername).getContent();
+    }
+
+    private UsuarioHistorialDTO mapToHistorialDTO(
+            Usuario u,
+            AdminGlobal ag,
+            AdminUnidad au,
+            Auditor aud,
+            Docente doc,
+            List<Designacion> docDesigs,
+            Map<Integer, List<Cargo>> cargosByDesigId,
+            Map<Integer, List<Licencia>> licenciasByDesigId,
+            LocalDate today) {
+
+        List<Licencia> docLicencias = new ArrayList<>();
+        for (Designacion des : docDesigs) {
+            if (des != null && des.getDesignacionId() != null) {
+                docLicencias.addAll(licenciasByDesigId.getOrDefault(des.getDesignacionId(), List.of()));
+            }
+        }
+
+        String estado = deriveHistorialEstado(u, doc, docLicencias, today);
+        String cargo = resolveHistorialCargo(ag, au, aud, doc, docDesigs, cargosByDesigId, today);
+        String unidad = resolveHistorialUnidad(au, doc, docDesigs, cargosByDesigId, today);
+
+        return UsuarioHistorialDTO.builder()
+                .id(u.getId())
+                .apellido(u.getApellido())
+                .nombre(u.getNombre())
+                .apellidoYNombre(formatApellidoYNombre(u.getApellido(), u.getNombre()))
+                .estado(estado)
+                .fechaCreacion(u.getFechaCreacion())
+                .rol(u.getRol() != null ? u.getRol().getNombre() : null)
+                .cargo(cargo)
+                .ultimoAcceso(u.getUltimoAcceso())
+                .unidad(unidad)
+                .build();
+    }
+
+    private String deriveHistorialEstado(Usuario u, Docente doc, List<Licencia> docLicencias, LocalDate today) {
+        if (!Boolean.TRUE.equals(u.getActivo())) {
+            return "Dado de baja";
+        }
+        if (doc != null) {
+            boolean estadoDocenteLicencia = doc.getEstado() != null
+                    && doc.getEstado().trim().equalsIgnoreCase("Licencia");
+            boolean tieneLicenciaVigente = docLicencias.stream()
+                    .anyMatch(l -> LicenciaExpirationService.isLicenciaActiva(l, today));
+            if (estadoDocenteLicencia || tieneLicenciaVigente) {
+                return "De licencia";
+            }
+        }
+        return "Activo";
+    }
+
+    private String resolveHistorialCargo(
+            AdminGlobal ag,
+            AdminUnidad au,
+            Auditor aud,
+            Docente doc,
+            List<Designacion> docDesigs,
+            Map<Integer, List<Cargo>> cargosByDesigId,
+            LocalDate today) {
+        if (ag != null && ag.getCargoNombre() != null) {
+            return ag.getCargoNombre().getLabel();
+        }
+        if (au != null && au.getCargoNombre() != null) {
+            return au.getCargoNombre().getLabel();
+        }
+        if (aud != null && aud.getCargoNombre() != null) {
+            return aud.getCargoNombre().getLabel();
+        }
+        if (doc != null) {
+            List<CargoConDesignacion> allCargos = collectCargosConDesignacion(docDesigs, cargosByDesigId);
+            if (allCargos.isEmpty()) {
+                return null;
+            }
+
+            Set<String> activeCategorias = new LinkedHashSet<>();
+            for (CargoConDesignacion item : allCargos) {
+                if (isDesignacionVigente(item.designacion(), today) && isCargoVigente(item.cargo())) {
+                    String catNombre = extractCategoriaNombre(item.cargo());
+                    if (catNombre != null) {
+                        activeCategorias.add(catNombre);
+                    }
+                }
+            }
+            if (!activeCategorias.isEmpty()) {
+                return String.join(", ", activeCategorias);
+            }
+
+            return allCargos.stream()
+                    .sorted(CARGO_RECENCY_COMPARATOR)
+                    .map(item -> extractCategoriaNombre(item.cargo()))
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        }
+        return null;
+    }
+
+    private String resolveHistorialUnidad(
+            AdminUnidad au,
+            Docente doc,
+            List<Designacion> docDesigs,
+            Map<Integer, List<Cargo>> cargosByDesigId,
+            LocalDate today) {
+        if (au != null && au.getUnidad() != null) {
+            return au.getUnidad().getUnidadNombre();
+        }
+        if (doc != null) {
+            List<CargoConDesignacion> allCargos = collectCargosConDesignacion(docDesigs, cargosByDesigId);
+            if (allCargos.isEmpty()) {
+                return null;
+            }
+
+            Set<String> activeUnidades = new LinkedHashSet<>();
+            for (CargoConDesignacion item : allCargos) {
+                if (isDesignacionVigente(item.designacion(), today) && isCargoVigente(item.cargo())) {
+                    String unidadNombre = extractUnidadNombre(item.cargo());
+                    if (unidadNombre != null) {
+                        activeUnidades.add(unidadNombre);
+                    }
+                }
+            }
+            if (!activeUnidades.isEmpty()) {
+                return String.join(", ", activeUnidades);
+            }
+
+            return allCargos.stream()
+                    .sorted(CARGO_RECENCY_COMPARATOR)
+                    .map(item -> extractUnidadNombre(item.cargo()))
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        }
+        return null;
+    }
+
+    private List<CargoConDesignacion> collectCargosConDesignacion(
+            List<Designacion> docDesigs,
+            Map<Integer, List<Cargo>> cargosByDesigId) {
+        List<CargoConDesignacion> result = new ArrayList<>();
+        for (Designacion des : docDesigs) {
+            if (des == null || des.getDesignacionId() == null) {
+                continue;
+            }
+            for (Cargo cargo : cargosByDesigId.getOrDefault(des.getDesignacionId(), List.of())) {
+                if (cargo != null) {
+                    result.add(new CargoConDesignacion(des, cargo));
+                }
+            }
+        }
+        return result;
+    }
+
+    private boolean isDesignacionVigente(Designacion d, LocalDate today) {
+        if (d == null) {
+            return false;
+        }
+        String estado = d.getDesignacionEstadoActual() != null
+                ? d.getDesignacionEstadoActual().trim().toLowerCase()
+                : "";
+        boolean estadoActivo = !INACTIVE_DESIGNACION_ESTADOS.contains(estado);
+        boolean fechaVigente = d.getDesignacionFechaFin() == null || !d.getDesignacionFechaFin().isBefore(today);
+        return estadoActivo && fechaVigente;
+    }
+
+    private boolean isCargoVigente(Cargo c) {
+        if (c == null) {
+            return false;
+        }
+        String estado = c.getEstado() != null ? c.getEstado().trim().toLowerCase() : "";
+        return !INACTIVE_CARGO_ESTADOS.contains(estado);
+    }
+
+    private String extractCategoriaNombre(Cargo cargo) {
+        if (cargo == null || cargo.getCategoria() == null || cargo.getCategoria().getCategoriaNombre() == null) {
+            return null;
+        }
+        String nombre = cargo.getCategoria().getCategoriaNombre().trim();
+        return nombre.isEmpty() ? null : nombre;
+    }
+
+    private String extractUnidadNombre(Cargo cargo) {
+        if (cargo == null || cargo.getUnidad() == null || cargo.getUnidad().getUnidadNombre() == null) {
+            return null;
+        }
+        String nombre = cargo.getUnidad().getUnidadNombre().trim();
+        return nombre.isEmpty() ? null : nombre;
+    }
+
+    private String formatApellidoYNombre(String apellido, String nombre) {
+        String cleanApellido = apellido != null ? apellido.trim() : "";
+        String cleanNombre = nombre != null ? nombre.trim() : "";
+        if (!cleanApellido.isEmpty() && !cleanNombre.isEmpty()) {
+            return cleanApellido + ", " + cleanNombre;
+        }
+        return !cleanApellido.isEmpty() ? cleanApellido : cleanNombre;
+    }
+
+    private String normalizeRoleFilter(String rol) {
+        if (rol == null || rol.trim().isEmpty()) {
+            return null;
+        }
+        return normalizeRoleName(rol);
+    }
+
+    private String normalizeEstadoFilter(String estado) {
+        if (estado == null || estado.trim().isEmpty()) {
+            return null;
+        }
+        String clean = estado.trim().toLowerCase();
+        return switch (clean) {
+            case "dado de baja", "dado_de_baja", "baja", "inactivo" -> "Dado de baja";
+            case "de licencia", "de_licencia", "licencia" -> "De licencia";
+            case "activo", "activa" -> "Activo";
+            default -> estado.trim();
+        };
     }
 }

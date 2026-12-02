@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS public.usuarios
     usuario_fecha_reset timestamp without time zone,
     usuario_token_version integer NOT NULL DEFAULT 0,
     usuario_fecha_creacion date DEFAULT CURRENT_DATE,
+    usuario_ultimo_acceso timestamp without time zone,
     rol_id integer NOT NULL,
     PRIMARY KEY (usuario_id)
 );

@@ -121,6 +121,75 @@ public class UsuarioController {
         }
     }
 
+    private static final java.time.format.DateTimeFormatter HISTORIAL_DATE_FMT = java.time.format.DateTimeFormatter
+            .ofPattern("dd/MM/yyyy");
+    private static final java.time.format.DateTimeFormatter HISTORIAL_DATETIME_FMT = java.time.format.DateTimeFormatter
+            .ofPattern("dd/MM/yyyy HH:mm");
+
+    @GetMapping("/historial")
+    @PreAuthorize("hasAnyRole('ADMIN_GLOBAL', 'ADMINISTRADOR_GLOBAL', 'ADMIN_UNIDAD', 'ADMINISTRADOR_DE_UNIDAD', 'ADMIN_DE_UNIDAD', 'AUDITOR')")
+    public ResponseEntity<org.springframework.data.domain.Page<UsuarioHistorialDTO>> getHistorialUsuarios(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String rol,
+            @RequestParam(required = false) String estado,
+            @RequestParam(required = false) Integer unidadId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            org.springframework.security.core.Authentication authentication) {
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size);
+        String authUsername = resolveAuthUsername(authentication);
+        org.springframework.data.domain.Page<UsuarioHistorialDTO> result = usuarioService.consultarHistorialUsuarios(
+                search, rol, estado, unidadId, pageable, authUsername);
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/historial/exportar")
+    @PreAuthorize("hasAnyRole('ADMIN_GLOBAL', 'ADMINISTRADOR_GLOBAL', 'ADMIN_UNIDAD', 'ADMINISTRADOR_DE_UNIDAD', 'ADMIN_DE_UNIDAD', 'AUDITOR')")
+    public ResponseEntity<?> exportHistorialUsuarios(
+            @RequestParam(defaultValue = "xlsx") String formato,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String rol,
+            @RequestParam(required = false) String estado,
+            @RequestParam(required = false) Integer unidadId,
+            @RequestParam(required = false) List<String> filtros,
+            org.springframework.security.core.Authentication authentication) {
+        try {
+            String authUsername = resolveAuthUsername(authentication);
+            List<UsuarioHistorialDTO> items = usuarioService.obtenerHistorialUsuariosParaExportar(
+                    search, rol, estado, unidadId, authUsername);
+
+            List<String> headers = List.of(
+                    "Apellido y Nombre", "Estado", "Fecha de Creación", "Rol", "Cargo", "Unidad", "Último Acceso");
+
+            List<List<String>> rows = items.stream()
+                    .map(u -> List.of(
+                            u.getApellidoYNombre() != null ? u.getApellidoYNombre() : "",
+                            u.getEstado() != null ? u.getEstado() : "",
+                            u.getFechaCreacion() != null ? u.getFechaCreacion().format(HISTORIAL_DATE_FMT) : "",
+                            u.getRol() != null ? u.getRol() : "",
+                            u.getCargo() != null ? u.getCargo() : "",
+                            u.getUnidad() != null ? u.getUnidad() : "",
+                            u.getUltimoAcceso() != null ? u.getUltimoAcceso().format(HISTORIAL_DATETIME_FMT) : ""))
+                    .toList();
+
+            return exportService.buildExportResponse("historial_usuarios", "Historial de Usuarios", headers, rows,
+                    formato, filtros);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest()
+                    .contentType(Objects.requireNonNull(MediaType.APPLICATION_JSON))
+                    .body(new ErrorResponse(e.getMessage()));
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            String msg = e.getReason() != null ? e.getReason() : e.getMessage();
+            return ResponseEntity.status(e.getStatusCode())
+                    .contentType(Objects.requireNonNull(MediaType.APPLICATION_JSON))
+                    .body(new ErrorResponse(msg));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError()
+                    .contentType(Objects.requireNonNull(MediaType.APPLICATION_JSON))
+                    .body(new ErrorResponse(e.getMessage()));
+        }
+    }
+
     private UsuarioListDTO toUsuarioListDTO(Usuario u) {
         UsuarioListDTO dto = new UsuarioListDTO();
         dto.setId(u.getId());

@@ -35,5 +35,125 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
             @org.springframework.data.repository.query.Param("rol") String rol,
             org.springframework.data.domain.Pageable pageable
     );
+
+    @org.springframework.data.jpa.repository.Query(
+        value = """
+            SELECT u FROM Usuario u
+            JOIN u.rol r
+            WHERE (:rol IS NULL OR UPPER(r.nombre) = UPPER(:rol)
+                   OR (:rol = 'ADMIN_GLOBAL' AND (UPPER(r.nombre) = 'ADMIN_GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR_GLOBAL'))
+                   OR (:rol = 'ADMIN_UNIDAD' AND (UPPER(r.nombre) = 'ADMIN_UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR DE UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR_DE_UNIDAD' OR UPPER(r.nombre) = 'ADMIN DE UNIDAD' OR UPPER(r.nombre) = 'ADMIN_DE_UNIDAD'))
+                   OR (:rol = 'AUDITOR' AND UPPER(r.nombre) = 'AUDITOR')
+                   OR (:rol = 'DOCENTE' AND UPPER(r.nombre) = 'DOCENTE'))
+              AND (CAST(:search AS string) IS NULL OR (
+                   LOWER(u.nombre) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(u.apellido) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(CONCAT(u.apellido, ', ', u.nombre)) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(u.username) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(u.correo) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+              ))
+              AND (:unidadId IS NULL
+                   OR EXISTS (
+                       SELECT 1 FROM AdminUnidad au
+                       WHERE au.id = u.id AND au.unidad.unidadId = :unidadId
+                   )
+                   OR EXISTS (
+                       SELECT 1 FROM Docente doc, com.atlas.atlas_backend.designacion.Designacion des, com.atlas.atlas_backend.cargo.Cargo c
+                       WHERE doc.id = u.id
+                         AND des.usuarioId = doc.id
+                         AND c.designacion = des
+                         AND c.unidad.unidadId = :unidadId
+                   ))
+              AND (:estado IS NULL
+                   OR (:estado = 'Dado de baja' AND u.activo = false)
+                   OR (:estado = 'De licencia' AND u.activo = true AND (
+                       EXISTS (SELECT 1 FROM Docente doc WHERE doc.id = u.id AND LOWER(doc.estado) = 'licencia')
+                       OR EXISTS (
+                           SELECT 1 FROM Docente doc, com.atlas.atlas_backend.designacion.Designacion des, com.atlas.atlas_backend.licencia.Licencia l
+                           WHERE doc.id = u.id
+                             AND des.usuarioId = doc.id
+                             AND l.designacion = des
+                             AND LOWER(des.designacionEstadoActual) = 'licencia'
+                             AND :today >= l.fechaInicio
+                             AND (COALESCE(l.fechaFin, l.fechaFinEstim) IS NULL OR :today <= COALESCE(l.fechaFin, l.fechaFinEstim))
+                       )
+                   ))
+                   OR (:estado = 'Activo' AND u.activo = true AND NOT (
+                       EXISTS (SELECT 1 FROM Docente doc WHERE doc.id = u.id AND LOWER(doc.estado) = 'licencia')
+                       OR EXISTS (
+                           SELECT 1 FROM Docente doc, com.atlas.atlas_backend.designacion.Designacion des, com.atlas.atlas_backend.licencia.Licencia l
+                           WHERE doc.id = u.id
+                             AND des.usuarioId = doc.id
+                             AND l.designacion = des
+                             AND LOWER(des.designacionEstadoActual) = 'licencia'
+                             AND :today >= l.fechaInicio
+                             AND (COALESCE(l.fechaFin, l.fechaFinEstim) IS NULL OR :today <= COALESCE(l.fechaFin, l.fechaFinEstim))
+                       )
+                   )))
+            ORDER BY u.fechaCreacion DESC NULLS LAST, u.id DESC
+        """,
+        countQuery = """
+            SELECT COUNT(u) FROM Usuario u
+            JOIN u.rol r
+            WHERE (:rol IS NULL OR UPPER(r.nombre) = UPPER(:rol)
+                   OR (:rol = 'ADMIN_GLOBAL' AND (UPPER(r.nombre) = 'ADMIN_GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR_GLOBAL'))
+                   OR (:rol = 'ADMIN_UNIDAD' AND (UPPER(r.nombre) = 'ADMIN_UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR DE UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR_DE_UNIDAD' OR UPPER(r.nombre) = 'ADMIN DE UNIDAD' OR UPPER(r.nombre) = 'ADMIN_DE_UNIDAD'))
+                   OR (:rol = 'AUDITOR' AND UPPER(r.nombre) = 'AUDITOR')
+                   OR (:rol = 'DOCENTE' AND UPPER(r.nombre) = 'DOCENTE'))
+              AND (CAST(:search AS string) IS NULL OR (
+                   LOWER(u.nombre) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(u.apellido) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(CONCAT(u.apellido, ', ', u.nombre)) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(u.username) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(u.correo) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+              ))
+              AND (:unidadId IS NULL
+                   OR EXISTS (
+                       SELECT 1 FROM AdminUnidad au
+                       WHERE au.id = u.id AND au.unidad.unidadId = :unidadId
+                   )
+                   OR EXISTS (
+                       SELECT 1 FROM Docente doc, com.atlas.atlas_backend.designacion.Designacion des, com.atlas.atlas_backend.cargo.Cargo c
+                       WHERE doc.id = u.id
+                         AND des.usuarioId = doc.id
+                         AND c.designacion = des
+                         AND c.unidad.unidadId = :unidadId
+                   ))
+              AND (:estado IS NULL
+                   OR (:estado = 'Dado de baja' AND u.activo = false)
+                   OR (:estado = 'De licencia' AND u.activo = true AND (
+                       EXISTS (SELECT 1 FROM Docente doc WHERE doc.id = u.id AND LOWER(doc.estado) = 'licencia')
+                       OR EXISTS (
+                           SELECT 1 FROM Docente doc, com.atlas.atlas_backend.designacion.Designacion des, com.atlas.atlas_backend.licencia.Licencia l
+                           WHERE doc.id = u.id
+                             AND des.usuarioId = doc.id
+                             AND l.designacion = des
+                             AND LOWER(des.designacionEstadoActual) = 'licencia'
+                             AND :today >= l.fechaInicio
+                             AND (COALESCE(l.fechaFin, l.fechaFinEstim) IS NULL OR :today <= COALESCE(l.fechaFin, l.fechaFinEstim))
+                       )
+                   ))
+                   OR (:estado = 'Activo' AND u.activo = true AND NOT (
+                       EXISTS (SELECT 1 FROM Docente doc WHERE doc.id = u.id AND LOWER(doc.estado) = 'licencia')
+                       OR EXISTS (
+                           SELECT 1 FROM Docente doc, com.atlas.atlas_backend.designacion.Designacion des, com.atlas.atlas_backend.licencia.Licencia l
+                           WHERE doc.id = u.id
+                             AND des.usuarioId = doc.id
+                             AND l.designacion = des
+                             AND LOWER(des.designacionEstadoActual) = 'licencia'
+                             AND :today >= l.fechaInicio
+                             AND (COALESCE(l.fechaFin, l.fechaFinEstim) IS NULL OR :today <= COALESCE(l.fechaFin, l.fechaFinEstim))
+                       )
+                   )))
+        """
+    )
+    org.springframework.data.domain.Page<Usuario> findHistorialUsuarios(
+            @org.springframework.data.repository.query.Param("search") String search,
+            @org.springframework.data.repository.query.Param("rol") String rol,
+            @org.springframework.data.repository.query.Param("estado") String estado,
+            @org.springframework.data.repository.query.Param("unidadId") Integer unidadId,
+            @org.springframework.data.repository.query.Param("today") java.time.LocalDate today,
+            org.springframework.data.domain.Pageable pageable
+    );
 }
 
