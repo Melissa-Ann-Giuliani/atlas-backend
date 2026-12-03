@@ -342,7 +342,6 @@ public class UsuarioServiceTest {
     }
 
     @Test
-    @SuppressWarnings("null")
     public void testConsultarHistorialUsuarios_AdminGlobal_MapeaEstadosCargosYUltimoAccesoNull() {
         Rol rolAuditor = new Rol();
         rolAuditor.setId(3);
@@ -477,7 +476,8 @@ public class UsuarioServiceTest {
 
         when(usuarioRepository.findByUsername("superadmin")).thenReturn(Optional.of(adminUser));
         when(usuarioRepository.findHistorialUsuarios(isNull(), isNull(), isNull(), eq(1), any(LocalDate.class), eq(pageable)))
-                .thenReturn(new PageImpl<>(pageUsers, pageable, pageUsers.size()));
+                .thenReturn(new PageImpl<>(Objects.requireNonNull(pageUsers), Objects.requireNonNull(pageable),
+                        pageUsers.size()));
         when(adminGlobalRepository.findCargoNombresByIds(anyList()))
                 .thenReturn(List.<Object[]>of(new Object[] { 100, CargoAdminGlobal.DIRECCION_DE_PERSONAL }));
         when(adminUnidadRepository.findHistorialInfoByIds(anyList()))

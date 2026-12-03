@@ -2,6 +2,9 @@ package com.atlas.atlas_backend.usuario;
 
 import com.atlas.atlas_backend.cambio.CambioService;
 import com.atlas.atlas_backend.cambio.TipoOperacion;
+import com.atlas.atlas_backend.tramite.EstadoTramite;
+import com.atlas.atlas_backend.tramite.TipoTramite;
+import com.atlas.atlas_backend.tramite.TramiteService;
 import com.atlas.atlas_backend.cargo.Cargo;
 import com.atlas.atlas_backend.cargo.CargoRepository;
 import com.atlas.atlas_backend.unidad.Unidad;
@@ -53,6 +56,9 @@ public class UsuarioService {
 
     @Autowired
     private CambioService cambioService;
+
+    @Autowired(required = false)
+    private TramiteService tramiteService;
 
     private static final Set<String> INACTIVE_DESIGNACION_ESTADOS = Set.of("finalizada", "cancelada", "baja");
     private static final Set<String> INACTIVE_CARGO_ESTADOS = Set.of("dado de baja", "inactivo", "baja", "finalizado", "libre");
@@ -257,6 +263,18 @@ public class UsuarioService {
                     TipoOperacion.BAJA, usuarioResponsable, docente, unidadAfectada);
             docente.setEstado("Inactivo");
             docenteRepository.save(docente);
+
+            if (tramiteService != null) {
+                tramiteService.registrarTramite(
+                        TipoTramite.BAJA_DOCENTE,
+                        EstadoTramite.REGISTRADO,
+                        docente,
+                        unidadAfectada,
+                        usuarioResponsable,
+                        docente.getId(),
+                        null,
+                        "Baja de docente");
+            }
         }
 
         // Build response map
