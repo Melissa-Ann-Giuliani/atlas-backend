@@ -112,6 +112,20 @@ public class DocenteService {
             cambioService.registrarCambio("docentes", "registro", null, savedUser.getUsername(),
                     com.atlas.atlas_backend.cambio.TipoOperacion.ALTA, authUser, savedUser, unidadResp);
         }
+        if (tramiteService != null) {
+            com.atlas.atlas_backend.usuario.Usuario authUser = tramiteService.resolveAuthenticatedUsuario();
+            com.atlas.atlas_backend.unidad.Unidad unidadResp = authUser instanceof AdminUnidad au ? au.getUnidad()
+                    : null;
+            tramiteService.registrarTramite(
+                    com.atlas.atlas_backend.tramite.TipoTramite.ALTA_DOCENTE,
+                    com.atlas.atlas_backend.tramite.EstadoTramite.REGISTRADO,
+                    savedUser,
+                    unidadResp,
+                    authUser,
+                    savedUser.getId(),
+                    null,
+                    "Alta de docente: " + savedUser.getApellido() + ", " + savedUser.getNombre());
+        }
 
         try {
             emailService.sendWelcomeDocente(savedUser.getEmailInstitucional(), provisionalPassword);
@@ -141,6 +155,9 @@ public class DocenteService {
 
     @Autowired
     private com.atlas.atlas_backend.cambio.CambioService cambioService;
+
+    @Autowired(required = false)
+    private com.atlas.atlas_backend.tramite.TramiteService tramiteService;
 
     @Autowired
     private com.atlas.atlas_backend.categoria.CategoriaRepository categoriaRepository;
@@ -467,6 +484,44 @@ public class DocenteService {
                     com.atlas.atlas_backend.cambio.TipoOperacion.MODIFICACION, usuarioResponsable, docente, unidadResp);
         }
 
+        List<String> camposModificados = new java.util.ArrayList<>();
+        if (hasFieldChanged(docente.getNombre(), request.getNombre())) {
+            camposModificados.add("nombre");
+        }
+        if (hasFieldChanged(docente.getApellido(), request.getApellido())) {
+            camposModificados.add("apellido");
+        }
+        if (hasFieldChanged(docente.getEmailInstitucional(), nuevoEmail)) {
+            camposModificados.add("email institucional");
+        }
+        if (hasFieldChanged(docente.getFechaIngreso(), request.getFechaIngreso())) {
+            camposModificados.add("fecha de ingreso");
+        }
+        if (hasFieldChanged(docente.getDomicilio(), request.getDomicilio())) {
+            camposModificados.add("domicilio");
+        }
+        if (request.getAntigPrevia() != null && hasFieldChanged(docente.getAntigPrevia(), request.getAntigPrevia())) {
+            camposModificados.add("antigüedad previa");
+        }
+        if (request.getTipoDni() != null && !request.getTipoDni().isBlank()
+                && hasFieldChanged(docente.getTipoDni(), request.getTipoDni())) {
+            camposModificados.add("tipo DNI");
+        }
+        if (request.getEstado() != null && !request.getEstado().isBlank()
+                && hasFieldChanged(docente.getEstado(), request.getEstado())) {
+            camposModificados.add("estado");
+        }
+        if (request.getLegajo() != null && hasFieldChanged(docente.getLegajo(), request.getLegajo())) {
+            camposModificados.add("legajo");
+        }
+        if (request.getTelefonos() != null) {
+            String telsAnt = docente.getTelefonos() != null ? String.join(", ", docente.getTelefonos()) : null;
+            String telsNuevos = String.join(", ", request.getTelefonos());
+            if (hasFieldChanged(telsAnt, telsNuevos)) {
+                camposModificados.add("teléfonos");
+            }
+        }
+
         // Apply changes
         docente.setNombre(request.getNombre());
         docente.setApellido(request.getApellido());
@@ -492,7 +547,25 @@ public class DocenteService {
 
         docenteRepository.save(docente);
 
+        if (tramiteService != null && !camposModificados.isEmpty()) {
+            tramiteService.registrarTramite(
+                    com.atlas.atlas_backend.tramite.TipoTramite.MODIFICACION_DATOS,
+                    com.atlas.atlas_backend.tramite.EstadoTramite.REGISTRADO,
+                    docente,
+                    unidadResp,
+                    usuarioResponsable,
+                    docente.getId(),
+                    null,
+                    "Modificación de datos: " + String.join(", ", camposModificados));
+        }
+
         return getTeacherProfile(id);
+    }
+
+    private static boolean hasFieldChanged(Object anterior, Object nuevo) {
+        String a = anterior != null ? anterior.toString().trim() : null;
+        String n = nuevo != null ? nuevo.toString().trim() : null;
+        return !Objects.equals(a, n);
     }
 
     private com.atlas.atlas_backend.unidad.Unidad resolveUnidadParaDocente(Usuario usuarioResponsable,

@@ -4,6 +4,9 @@ import com.atlas.atlas_backend.cargo.Cargo;
 import com.atlas.atlas_backend.cargo.CargoRepository;
 import com.atlas.atlas_backend.designacion.Designacion;
 import com.atlas.atlas_backend.designacion.DesignacionRepository;
+import com.atlas.atlas_backend.tramite.EstadoTramite;
+import com.atlas.atlas_backend.tramite.TipoTramite;
+import com.atlas.atlas_backend.tramite.TramiteService;
 import com.atlas.atlas_backend.usuario.Docente;
 import com.atlas.atlas_backend.usuario.DocenteRepository;
 import org.slf4j.Logger;
@@ -40,6 +43,9 @@ public class LicenciaExpirationService {
 
     @Autowired
     private CargoRepository cargoRepository;
+
+    @Autowired(required = false)
+    private TramiteService tramiteService;
 
     @Value("${atlas.licencias.sync-on-startup:true}")
     private boolean syncOnStartup;
@@ -135,6 +141,14 @@ public class LicenciaExpirationService {
                 expiredDesigIds.add(des.getDesignacionId());
                 if (des.getUsuarioId() != null) {
                     affectedDocenteIds.add(des.getUsuarioId());
+                }
+                if (tramiteService != null) {
+                    for (Licencia l : licencias) {
+                        if (isLicenciaVencida(l, today) && l.getId() != null) {
+                            tramiteService.actualizarEstado(
+                                    TipoTramite.LICENCIA, l.getId(), EstadoTramite.FINALIZADO);
+                        }
+                    }
                 }
                 transitionedCount++;
             }

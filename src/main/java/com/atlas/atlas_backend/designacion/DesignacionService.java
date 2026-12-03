@@ -2,6 +2,9 @@ package com.atlas.atlas_backend.designacion;
 
 import com.atlas.atlas_backend.cambio.CambioService;
 import com.atlas.atlas_backend.cambio.TipoOperacion;
+import com.atlas.atlas_backend.tramite.EstadoTramite;
+import com.atlas.atlas_backend.tramite.TipoTramite;
+import com.atlas.atlas_backend.tramite.TramiteService;
 import com.atlas.atlas_backend.cargo.Cargo;
 import com.atlas.atlas_backend.cargo.CargoRepository;
 import com.atlas.atlas_backend.funcion.Funcion;
@@ -70,6 +73,9 @@ public class DesignacionService {
 
     @Autowired(required = false)
     private CambioService cambioService;
+
+    @Autowired(required = false)
+    private TramiteService tramiteService;
 
     @Transactional
     public DesignacionResponseDTO registrarDesignacion(DesignacionCreateRequest request, String username) {
@@ -143,10 +149,25 @@ public class DesignacionService {
             docenteRepository.save(docente);
         }
 
+        Unidad unidadDesig = cargo != null ? cargo.getUnidad()
+                : (usuario instanceof AdminUnidad au ? au.getUnidad() : null);
+
         if (cambioService != null) {
             cambioService.registrarCambio("designaciones", "registro", null,
                     savedDesignacion.getDesignacionNumeroResolucion(),
-                    TipoOperacion.ALTA, usuario, docente, cargo != null ? cargo.getUnidad() : null);
+                    TipoOperacion.ALTA, usuario, docente, unidadDesig);
+        }
+
+        if (tramiteService != null) {
+            tramiteService.registrarTramite(
+                    TipoTramite.DESIGNACION,
+                    EstadoTramite.VIGENTE,
+                    docente,
+                    unidadDesig,
+                    usuario,
+                    savedDesignacion.getDesignacionId(),
+                    savedDesignacion.getDesignacionNumeroResolucion(),
+                    "Registro de designación");
         }
 
         // El envío de notificación por correo electrónico queda diferido a RF-11
@@ -321,12 +342,30 @@ public class DesignacionService {
 
         Designacion savedDesignacion = designacionRepository.save(nuevaDesignacion);
 
+        Unidad unidadDesig = cargo != null ? cargo.getUnidad()
+                : (usuario instanceof AdminUnidad au ? au.getUnidad() : null);
+
         if (cambioService != null) {
-            Unidad unidadDesig = cargo != null ? cargo.getUnidad() : null;
             cambioService.registrarCambio("designaciones", "redesignacion",
                     designacionOrigen.getDesignacionNumeroResolucion(),
                     savedDesignacion.getDesignacionNumeroResolucion(),
                     TipoOperacion.ALTA, usuario, docente, unidadDesig);
+        }
+
+        if (tramiteService != null) {
+            tramiteService.actualizarEstado(
+                    TipoTramite.DESIGNACION, designacionOrigen.getDesignacionId(), EstadoTramite.FINALIZADO);
+            tramiteService.actualizarEstado(
+                    TipoTramite.REDESIGNACION, designacionOrigen.getDesignacionId(), EstadoTramite.FINALIZADO);
+            tramiteService.registrarTramite(
+                    TipoTramite.REDESIGNACION,
+                    EstadoTramite.VIGENTE,
+                    docente,
+                    unidadDesig,
+                    usuario,
+                    savedDesignacion.getDesignacionId(),
+                    savedDesignacion.getDesignacionNumeroResolucion(),
+                    "Redesignación docente (anterior: " + designacionOrigen.getDesignacionNumeroResolucion() + ")");
         }
 
         // 3. Vincular cargo y procesar funciones si corresponde

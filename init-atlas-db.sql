@@ -184,6 +184,25 @@ CREATE INDEX IF NOT EXISTS idx_cambios_fecha_hora ON public.cambios (cambio_fech
 CREATE INDEX IF NOT EXISTS idx_cambios_unidad_id ON public.cambios (unidad_id);
 CREATE INDEX IF NOT EXISTS idx_cambios_usuario_afectado_id ON public.cambios (usuario_afectado_id);
 
+CREATE TABLE IF NOT EXISTS public.tramites
+(
+    tramite_id serial NOT NULL,
+    tramite_tipo character varying(40) NOT NULL,
+    tramite_fecha_hora timestamp NOT NULL,
+    tramite_estado character varying(30) NOT NULL,
+    docente_id integer NOT NULL,
+    unidad_id integer,
+    usuario_responsable_id integer NOT NULL,
+    entidad_referencia_id integer,
+    tramite_nro_resolucion character varying(30),
+    tramite_descripcion character varying(255),
+    PRIMARY KEY (tramite_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_tramites_docente_fecha ON public.tramites (docente_id, tramite_fecha_hora DESC);
+CREATE INDEX IF NOT EXISTS idx_tramites_unidad_fecha ON public.tramites (unidad_id, tramite_fecha_hora DESC);
+CREATE INDEX IF NOT EXISTS idx_tramites_tipo ON public.tramites (tramite_tipo);
+
 CREATE TABLE IF NOT EXISTS public.licencias
 (
     licencia_id serial NOT NULL,
@@ -492,6 +511,27 @@ ALTER TABLE IF EXISTS public.cambios
     REFERENCES public.unidades (unidad_id) MATCH SIMPLE
     ON UPDATE RESTRICT
     ON DELETE SET NULL
+    NOT VALID;
+
+ALTER TABLE IF EXISTS public.tramites
+    ADD CONSTRAINT fk_tramites_docentes FOREIGN KEY (docente_id)
+    REFERENCES public.docentes (usuario_id) MATCH SIMPLE
+    ON UPDATE RESTRICT
+    ON DELETE RESTRICT
+    NOT VALID;
+
+ALTER TABLE IF EXISTS public.tramites
+    ADD CONSTRAINT fk_tramites_unidades FOREIGN KEY (unidad_id)
+    REFERENCES public.unidades (unidad_id) MATCH SIMPLE
+    ON UPDATE RESTRICT
+    ON DELETE SET NULL
+    NOT VALID;
+
+ALTER TABLE IF EXISTS public.tramites
+    ADD CONSTRAINT fk_tramites_usuario_responsable FOREIGN KEY (usuario_responsable_id)
+    REFERENCES public.usuarios (usuario_id) MATCH SIMPLE
+    ON UPDATE RESTRICT
+    ON DELETE RESTRICT
     NOT VALID;
 
 
