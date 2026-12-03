@@ -51,6 +51,9 @@ public class Usuario {
     @Column(name = "usuario_fecha_creacion")
     private java.time.LocalDate fechaCreacion;
 
+    @Column(name = "usuario_ultimo_acceso")
+    private java.time.LocalDateTime ultimoAcceso;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "telefonos_usuarios", joinColumns = @JoinColumn(name = "usuario_id"))
     @Column(name = "usuario_telefono", length = 20)

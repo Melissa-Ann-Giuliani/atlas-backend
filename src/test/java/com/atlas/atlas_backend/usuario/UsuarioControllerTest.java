@@ -665,4 +665,100 @@ public class UsuarioControllerTest {
                                 .andExpect(jsonPath("$.unidadNombre").value("Historia"))
                                 .andExpect(jsonPath("$.tipoUnidadNombre").value("Departamento"));
         }
+
+        @Test
+        @WithMockUser(username = "admin_global", roles = "ADMIN_GLOBAL")
+        public void testGetHistorialUsuarios_Success() throws Exception {
+                UsuarioHistorialDTO dto = UsuarioHistorialDTO.builder()
+                                .id(10)
+                                .apellido("Gomez")
+                                .nombre("Carlos")
+                                .apellidoYNombre("Gomez, Carlos")
+                                .estado("Activo")
+                                .fechaCreacion(java.time.LocalDate.of(2026, 4, 15))
+                                .rol("Administrador de Unidad")
+                                .cargo("Director")
+                                .unidad("Informática")
+                                .ultimoAcceso(java.time.LocalDateTime.of(2026, 5, 1, 8, 15))
+                                .build();
+
+                org.springframework.data.domain.Page<UsuarioHistorialDTO> page = new org.springframework.data.domain.PageImpl<>(
+                                new java.util.ArrayList<>(java.util.List.of(dto)),
+                                org.springframework.data.domain.PageRequest.of(0, 20),
+                                1);
+
+                when(usuarioService.consultarHistorialUsuarios(
+                                eq("Carlos"), eq("ADMIN_UNIDAD"), eq("Activo"), eq(1),
+                                any(org.springframework.data.domain.Pageable.class), eq("admin_global")))
+                                .thenReturn(page);
+
+                mockMvc.perform(get("/api/usuarios/historial")
+                                .param("search", "Carlos")
+                                .param("rol", "ADMIN_UNIDAD")
+                                .param("estado", "Activo")
+                                .param("unidadId", "1"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.content[0].id").value(10))
+                                .andExpect(jsonPath("$.content[0].apellidoYNombre").value("Gomez, Carlos"))
+                                .andExpect(jsonPath("$.content[0].estado").value("Activo"))
+                                .andExpect(jsonPath("$.content[0].cargo").value("Director"))
+                                .andExpect(jsonPath("$.content[0].unidad").value("Informática"));
+        }
+
+        @Test
+        @WithMockUser(username = "admin_global", roles = "ADMIN_GLOBAL")
+        public void testExportHistorialUsuarios_Xlsx_Success() throws Exception {
+                UsuarioHistorialDTO dto = UsuarioHistorialDTO.builder()
+                                .id(10)
+                                .apellidoYNombre("Gomez, Carlos")
+                                .estado("Activo")
+                                .fechaCreacion(java.time.LocalDate.of(2026, 4, 15))
+                                .rol("Administrador de Unidad")
+                                .cargo("Director")
+                                .unidad("Informática")
+                                .build();
+
+                when(usuarioService.obtenerHistorialUsuariosParaExportar(
+                                eq(null), eq(null), eq(null), eq(null), eq("admin_global")))
+                                .thenReturn(java.util.List.of(dto));
+                when(exportService.buildExportResponse(
+                                eq("historial_usuarios"), eq("Historial de Usuarios"), any(), any(), eq("xlsx"), any()))
+                                .thenReturn(org.springframework.http.ResponseEntity.ok("excel-bytes".getBytes()));
+
+                mockMvc.perform(get("/api/usuarios/historial/exportar").param("formato", "xlsx"))
+                                .andExpect(status().isOk());
+        }
+
+        @Test
+        @WithMockUser(username = "admin_global", roles = "ADMIN_GLOBAL")
+        public void testGetHistorialUsuarios_LargePageSize1000_Success() throws Exception {
+                org.springframework.data.domain.Pageable expectedPageable = org.springframework.data.domain.PageRequest
+                                .of(0, 1000);
+                when(usuarioService.consultarHistorialUsuarios(
+                                eq(null), eq(null), eq(null), eq(null), eq(expectedPageable), eq("admin_global")))
+                                .thenReturn(org.springframework.data.domain.Page.empty(expectedPageable));
+
+                mockMvc.perform(get("/api/usuarios/historial")
+                                .param("page", "0")
+                                .param("size", "1000"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.size").value(1000));
+        }
+
+        @Test
+        @WithMockUser(username = "admin_global", roles = "ADMIN_GLOBAL")
+        public void testGetHistorialUsuarios_InvalidPaginationParams_SanitizedToDefaults() throws Exception {
+                org.springframework.data.domain.Pageable expectedPageable = org.springframework.data.domain.PageRequest
+                                .of(0, 20);
+                when(usuarioService.consultarHistorialUsuarios(
+                                eq(null), eq(null), eq(null), eq(null), eq(expectedPageable), eq("admin_global")))
+                                .thenReturn(org.springframework.data.domain.Page.empty(expectedPageable));
+
+                mockMvc.perform(get("/api/usuarios/historial")
+                                .param("page", "-1")
+                                .param("size", "0"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.number").value(0))
+                                .andExpect(jsonPath("$.size").value(20));
+        }
 }

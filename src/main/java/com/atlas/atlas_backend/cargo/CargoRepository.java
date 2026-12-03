@@ -1,5 +1,6 @@
 package com.atlas.atlas_backend.cargo;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import org.springframework.data.jpa.repository.Query;
@@ -11,6 +12,7 @@ import java.util.List;
 
 @Repository
 public interface CargoRepository extends JpaRepository<Cargo, Integer> {
+    @EntityGraph(attributePaths = {"designacion", "categoria", "unidad"})
     List<Cargo> findByDesignacionDesignacionIdIn(List<Integer> designacionIds);
 
     List<Cargo> findByCargoPredecesorId(Integer cargoPredecesorId);
