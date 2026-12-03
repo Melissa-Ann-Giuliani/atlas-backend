@@ -3,6 +3,9 @@ package com.atlas.atlas_backend.funcion;
 import com.atlas.atlas_backend.archivo.Archivo;
 import com.atlas.atlas_backend.cambio.CambioService;
 import com.atlas.atlas_backend.cambio.TipoOperacion;
+import com.atlas.atlas_backend.tramite.EstadoTramite;
+import com.atlas.atlas_backend.tramite.TipoTramite;
+import com.atlas.atlas_backend.tramite.TramiteService;
 import com.atlas.atlas_backend.cargo.Cargo;
 import com.atlas.atlas_backend.cargo.CargoRepository;
 import com.atlas.atlas_backend.designacion.Designacion;
@@ -39,6 +42,9 @@ public class FuncionService {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CambioService cambioService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TramiteService tramiteService;
 
     public FuncionService(
             FuncionRepository funcionRepository,
@@ -102,6 +108,21 @@ public class FuncionService {
                         f.getNombre() + " (" + f.getHoras() + " hs)",
                         TipoOperacion.ALTA, usuario, docente, cargo.getUnidad());
             }
+        }
+
+        if (tramiteService != null && docente != null) {
+            String resumenFunciones = funcionesGuardadas.stream()
+                    .map(f -> f.getNombre() + " (" + f.getHoras() + " hs)")
+                    .collect(java.util.stream.Collectors.joining(", "));
+            tramiteService.registrarTramite(
+                    TipoTramite.ASIGNACION_FUNCIONES,
+                    EstadoTramite.REGISTRADO,
+                    docente,
+                    cargo.getUnidad(),
+                    usuario,
+                    designacion.getDesignacionId(),
+                    designacion.getDesignacionNumeroResolucion(),
+                    "Asignación de funciones: " + resumenFunciones);
         }
 
         boolean notificacionEnviada = enviarNotificacion(docente, designacion, cargo, funcionesGuardadas);
