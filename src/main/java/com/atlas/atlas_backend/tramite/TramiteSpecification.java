@@ -5,6 +5,7 @@ import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.lang.NonNull;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -16,6 +17,7 @@ public final class TramiteSpecification {
     private TramiteSpecification() {
     }
 
+    @NonNull
     public static Specification<Tramite> withFilters(
             Integer docenteId,
             String docente,

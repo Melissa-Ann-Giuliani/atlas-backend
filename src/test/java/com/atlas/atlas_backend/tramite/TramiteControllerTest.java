@@ -29,7 +29,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -206,9 +205,8 @@ class TramiteControllerTest {
                         .accept(ExportFormat.XLSX.getMediaType()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(ExportFormat.XLSX.getMediaType()))
-                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("attachment;")))
-                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("historial_tramites_")))
-                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString(".xlsx")))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"historial_tramites.xlsx\""))
                 .andReturn();
 
         byte[] bytes = result.getResponse().getContentAsByteArray();
@@ -278,8 +276,8 @@ class TramiteControllerTest {
                         .accept(MediaType.APPLICATION_PDF))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF))
-                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("historial_tramites_")))
-                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString(".pdf")))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"historial_tramites.pdf\""))
                 .andReturn();
 
         byte[] bytes = result.getResponse().getContentAsByteArray();
@@ -312,6 +310,16 @@ class TramiteControllerTest {
         mockMvc.perform(get("/api/tramites/exportar")
                         .param("formato", "pdf"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(username = "admin_global", roles = {"ADMIN_GLOBAL"})
+    void exportarHistorial_SinFormato_Retorna400Json() throws Exception {
+        mockMvc.perform(get("/api/tramites/exportar")
+                        .accept(MediaType.APPLICATION_PDF))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.message").exists());
     }
 
     @Test

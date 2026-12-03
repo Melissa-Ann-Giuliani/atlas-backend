@@ -7,6 +7,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.NonNull;
@@ -58,7 +60,7 @@ public class TramiteController {
     @GetMapping("/exportar")
     @PreAuthorize("hasAnyRole('ADMIN_GLOBAL', 'ADMINISTRADOR_GLOBAL', 'ADMIN_UNIDAD', 'ADMINISTRADOR_DE_UNIDAD', 'ADMIN_DE_UNIDAD', 'AUDITOR')")
     public ResponseEntity<?> exportarHistorial(
-            @RequestParam(defaultValue = "xlsx") String formato,
+            @RequestParam(required = false) String formato,
             @RequestParam(required = false) Integer docenteId,
             @RequestParam(required = false) String docente,
             @RequestParam(required = false) TipoTramite tipoTramite,
@@ -69,7 +71,7 @@ public class TramiteController {
             @RequestParam(required = false) Integer unidadId,
             @RequestParam(required = false) List<String> filtros) {
         try {
-            ExportFormat.fromString(formato);
+            ExportFormat exportFormat = ExportFormat.fromString(formato);
 
             Page<TramiteResponseDTO> result = tramiteService.consultarHistorial(
                     docenteId, docente, tipoTramite, estado, fechaDesde, fechaHasta, usuarioResponsableId, unidadId,
@@ -95,13 +97,24 @@ public class TramiteController {
                             valueOrDash(t.getDescripcion())))
                     .toList();
 
-            return exportService.buildExportResponse(
+            ResponseEntity<byte[]> response = exportService.buildExportResponse(
                     "historial_tramites",
                     "Historial de Trámites",
                     headers,
                     rows,
                     formato,
                     filtros);
+
+            HttpHeaders responseHeaders = new HttpHeaders();
+            responseHeaders.putAll(response.getHeaders());
+            responseHeaders.setContentDisposition(
+                    ContentDisposition.attachment()
+                            .filename("historial_tramites." + exportFormat.getExtension())
+                            .build());
+
+            return ResponseEntity.status(response.getStatusCode())
+                    .headers(responseHeaders)
+                    .body(response.getBody());
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest()
                     .contentType(Objects.requireNonNull(MediaType.APPLICATION_JSON))
