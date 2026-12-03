@@ -22,7 +22,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
                OR (:rol = 'ADMIN_GLOBAL' AND (UPPER(r.nombre) = 'ADMIN_GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR_GLOBAL'))
                OR (:rol = 'ADMIN_UNIDAD' AND (UPPER(r.nombre) = 'ADMIN_UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR DE UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR_DE_UNIDAD'))
                OR (:rol = 'AUDITOR' AND (UPPER(r.nombre) = 'AUDITOR'))
-               OR (:rol = 'DOCENTE' AND (UPPER(r.nombre) = 'DOCENTE')))
+               OR (:rol = 'DOCENTE' AND (UPPER(r.nombre) = 'DOCENTE' OR EXISTS (SELECT 1 FROM Docente doc WHERE doc.id = u.id))))
           AND (CAST(:search AS string) IS NULL OR (
                LOWER(u.nombre) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
                OR LOWER(u.apellido) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
@@ -44,7 +44,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
                    OR (CAST(:rol AS string) = 'ADMIN_GLOBAL' AND (UPPER(r.nombre) = 'ADMIN_GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR_GLOBAL'))
                    OR (CAST(:rol AS string) = 'ADMIN_UNIDAD' AND (UPPER(r.nombre) = 'ADMIN_UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR DE UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR_DE_UNIDAD' OR UPPER(r.nombre) = 'ADMIN DE UNIDAD' OR UPPER(r.nombre) = 'ADMIN_DE_UNIDAD'))
                    OR (CAST(:rol AS string) = 'AUDITOR' AND UPPER(r.nombre) = 'AUDITOR')
-                   OR (CAST(:rol AS string) = 'DOCENTE' AND UPPER(r.nombre) = 'DOCENTE'))
+                   OR (CAST(:rol AS string) = 'DOCENTE' AND (UPPER(r.nombre) = 'DOCENTE' OR EXISTS (SELECT 1 FROM Docente doc WHERE doc.id = u.id))))
               AND (CAST(:search AS string) IS NULL OR (
                    LOWER(u.nombre) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
                    OR LOWER(u.apellido) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
@@ -99,7 +99,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
                    OR (CAST(:rol AS string) = 'ADMIN_GLOBAL' AND (UPPER(r.nombre) = 'ADMIN_GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR GLOBAL' OR UPPER(r.nombre) = 'ADMINISTRADOR_GLOBAL'))
                    OR (CAST(:rol AS string) = 'ADMIN_UNIDAD' AND (UPPER(r.nombre) = 'ADMIN_UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR DE UNIDAD' OR UPPER(r.nombre) = 'ADMINISTRADOR_DE_UNIDAD' OR UPPER(r.nombre) = 'ADMIN DE UNIDAD' OR UPPER(r.nombre) = 'ADMIN_DE_UNIDAD'))
                    OR (CAST(:rol AS string) = 'AUDITOR' AND UPPER(r.nombre) = 'AUDITOR')
-                   OR (CAST(:rol AS string) = 'DOCENTE' AND UPPER(r.nombre) = 'DOCENTE'))
+                   OR (CAST(:rol AS string) = 'DOCENTE' AND (UPPER(r.nombre) = 'DOCENTE' OR EXISTS (SELECT 1 FROM Docente doc WHERE doc.id = u.id))))
               AND (CAST(:search AS string) IS NULL OR (
                    LOWER(u.nombre) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
                    OR LOWER(u.apellido) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))

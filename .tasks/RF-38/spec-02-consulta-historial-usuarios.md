@@ -42,6 +42,7 @@ Expose dedicated REST API endpoints (`GET /api/usuarios/historial` and `GET /api
        - `AdminGlobal` → `cargoNombre.getLabel()` (e.g. `"Dirección de Personal"`)
        - `AdminUnidad` → `cargoNombre.getLabel()` (e.g. `"Director"`)
        - `Auditor` → `cargoNombre.getLabel()` (e.g. `"Decano"`)
+       - Dual-role users (an `AdminGlobal`/`AdminUnidad`/`Auditor` who also has a `Docente` record) → `"<CargoAdmin>, Docente"` (e.g. `"Director, Docente"`), and they are also matched when filtering by `rol=DOCENTE`.
        - `Docente` → concatenate distinct `categoria.categoriaNombre` values of active cargos (e.g. `"Titular, Adjunto"`), falling back to the most recent historical cargo if decommissioned, or `null` if the teacher has no cargos.
   3. Expose dedicated endpoints in `UsuarioController` (per R2 Option A & M2 Option A, keeping `GET /api/usuarios` intact):
      - `GET /api/usuarios/historial` — returns `Page<UsuarioHistorialDTO>` (`@PageableDefault(size = 20)`) with optional filters `search`, `rol`, `estado`, `unidadId`.

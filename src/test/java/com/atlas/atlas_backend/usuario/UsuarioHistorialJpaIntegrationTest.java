@@ -348,9 +348,14 @@ class UsuarioHistorialJpaIntegrationTest {
                 .filter(dto -> adminU1.getId().equals(dto.getId()))
                 .findFirst()
                 .orElseThrow();
-        assertEquals("Director", dualUserDto.getCargo());
+        assertEquals("Director, Docente", dualUserDto.getCargo());
         assertEquals("Unidad Uno Hist", dualUserDto.getUnidad());
         assertEquals("Activo", dualUserDto.getEstado());
+
+        // 6a-bis. Filtering by rol=DOCENTE includes the dual-role AdminUnidad + Docente user
+        Page<UsuarioHistorialDTO> docenteRolePage = usuarioService.consultarHistorialUsuarios(
+                "RF38", "DOCENTE", null, null, PageRequest.of(0, 1000), "rf38_ag");
+        assertTrue(docenteRolePage.getContent().stream().anyMatch(dto -> adminU1.getId().equals(dto.getId())));
 
         // 6b. Query logged in AS the dual-role ADMIN_UNIDAD user
         entityManager.clear();

@@ -546,14 +546,16 @@ public class UsuarioService {
             List<Designacion> docDesigs,
             Map<Integer, List<Cargo>> cargosByDesigId,
             LocalDate today) {
+        String adminCargo = null;
         if (agCargo != null) {
-            return agCargo.getLabel();
+            adminCargo = agCargo.getLabel();
+        } else if (auInfo != null && auInfo.cargoNombre() != null) {
+            adminCargo = auInfo.cargoNombre().getLabel();
+        } else if (audCargo != null) {
+            adminCargo = audCargo.getLabel();
         }
-        if (auInfo != null && auInfo.cargoNombre() != null) {
-            return auInfo.cargoNombre().getLabel();
-        }
-        if (audCargo != null) {
-            return audCargo.getLabel();
+        if (adminCargo != null) {
+            return isDocente ? adminCargo + ", Docente" : adminCargo;
         }
         if (isDocente) {
             List<CargoConDesignacion> allCargos = collectCargosConDesignacion(docDesigs, cargosByDesigId);
