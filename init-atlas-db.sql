@@ -212,6 +212,8 @@ CREATE TABLE IF NOT EXISTS public.licencias
     licencia_fecha_fin_estim date,
     motivo_id integer NOT NULL,
     licencia_cantidad_dias integer NOT NULL,
+    licencia_estado character varying(20) NOT NULL DEFAULT 'PENDIENTE',
+    licencia_observaciones character varying(500),
     designacion_id integer NOT NULL,
     PRIMARY KEY (licencia_id)
 );
@@ -885,9 +887,9 @@ INSERT INTO public.cargos (cargo_codigo, cargo_horas_ocupadas, cargo_fecha_creac
 (7002, 10, '2021-02-02', 1, 1, 1, 1, (SELECT designacion_id FROM public.designaciones WHERE usuario_id = (SELECT usuario_id FROM public.usuarios WHERE usuario_username = 'doc_lic2') LIMIT 1), (SELECT unidad_id FROM public.unidades WHERE unidad_nombre = 'Historia' LIMIT 1), 'Licencia');
 
 -- 5. Insert Licencias for these new docentes
-INSERT INTO public.licencias (licencia_nro_resolucion, licencia_fecha_inicio, licencia_fecha_fin, licencia_fecha_fin_estim, motivo_id, licencia_cantidad_dias, designacion_id) VALUES
-('RES-2026-400', '2026-05-01', NULL, '2026-11-15', 2, 198, (SELECT designacion_id FROM public.designaciones WHERE usuario_id = (SELECT usuario_id FROM public.usuarios WHERE usuario_username = 'doc_lic1') LIMIT 1)),
-('RES-2026-500', '2026-06-10', NULL, '2026-12-10', 1, 183, (SELECT designacion_id FROM public.designaciones WHERE usuario_id = (SELECT usuario_id FROM public.usuarios WHERE usuario_username = 'doc_lic2') LIMIT 1));
+INSERT INTO public.licencias (licencia_nro_resolucion, licencia_fecha_inicio, licencia_fecha_fin, licencia_fecha_fin_estim, motivo_id, licencia_cantidad_dias, licencia_estado, designacion_id) VALUES
+('RES-2026-400', '2026-05-01', NULL, '2026-11-15', 2, 198, 'APROBADA', (SELECT designacion_id FROM public.designaciones WHERE usuario_id = (SELECT usuario_id FROM public.usuarios WHERE usuario_username = 'doc_lic1') LIMIT 1)),
+('RES-2026-500', '2026-06-10', NULL, '2026-12-10', 1, 183, 'APROBADA', (SELECT designacion_id FROM public.designaciones WHERE usuario_id = (SELECT usuario_id FROM public.usuarios WHERE usuario_username = 'doc_lic2') LIMIT 1));
 
 -- 6. Insert new Materia for Historia
 INSERT INTO public.materias (materia_nombre, materia_horas, materia_anio, materia_despliegue, materia_plan_estudio, unidad_id) VALUES
@@ -941,8 +943,8 @@ INSERT INTO public.designaciones (designacion_numero_resolucion, designacion_fec
 ('4003', '2026-04-01', '2027-03-31', 'Activo', (SELECT usuario_id FROM public.usuarios WHERE usuario_username = 'doc_sub2'));
 
 -- 4. Insert Licencia for the original docente
-INSERT INTO public.licencias (licencia_nro_resolucion, licencia_fecha_inicio, licencia_fecha_fin, licencia_fecha_fin_estim, motivo_id, licencia_cantidad_dias, designacion_id) VALUES
-('RES-2026-600', '2026-05-01', NULL, '2026-11-15', 2, 198, (SELECT designacion_id FROM public.designaciones WHERE usuario_id = (SELECT usuario_id FROM public.usuarios WHERE usuario_username = 'doc_orig_sub') LIMIT 1));
+INSERT INTO public.licencias (licencia_nro_resolucion, licencia_fecha_inicio, licencia_fecha_fin, licencia_fecha_fin_estim, motivo_id, licencia_cantidad_dias, licencia_estado, designacion_id) VALUES
+('RES-2026-600', '2026-05-01', NULL, '2026-11-15', 2, 198, 'APROBADA', (SELECT designacion_id FROM public.designaciones WHERE usuario_id = (SELECT usuario_id FROM public.usuarios WHERE usuario_username = 'doc_orig_sub') LIMIT 1));
 
 -- 5. Insert Cargo Original (Dividido)
 INSERT INTO public.cargos (cargo_codigo, cargo_horas_ocupadas, cargo_fecha_creacion, origen_id, caracter_id, categoria_id, dedicacion_id, designacion_id, unidad_id, cargo_estado) VALUES
@@ -1103,8 +1105,8 @@ INSERT INTO public.cargos (cargo_codigo, cargo_horas_ocupadas, cargo_fecha_creac
  (SELECT unidad_id FROM public.unidades WHERE unidad_nombre = 'Matemática' LIMIT 1),
  'Licencia');
 
-INSERT INTO public.licencias (licencia_nro_resolucion, licencia_fecha_inicio, licencia_fecha_fin, licencia_fecha_fin_estim, motivo_id, licencia_cantidad_dias, designacion_id) VALUES
-('LIC-MAT-103/2026', CURRENT_DATE - INTERVAL '5 days', NULL, CURRENT_DATE + INTERVAL '25 days', 3, 30,
+INSERT INTO public.licencias (licencia_nro_resolucion, licencia_fecha_inicio, licencia_fecha_fin, licencia_fecha_fin_estim, motivo_id, licencia_cantidad_dias, licencia_estado, designacion_id) VALUES
+('LIC-MAT-103/2026', CURRENT_DATE - INTERVAL '5 days', NULL, CURRENT_DATE + INTERVAL '25 days', 3, 30, 'APROBADA',
  (SELECT designacion_id FROM public.designaciones WHERE usuario_id = (SELECT usuario_id FROM public.usuarios WHERE usuario_username = 'smorales_mat') LIMIT 1));
 
 INSERT INTO public.funciones (funcion_nombre, funcion_tipo, funcion_horas, cargo_id, materia_id) VALUES
