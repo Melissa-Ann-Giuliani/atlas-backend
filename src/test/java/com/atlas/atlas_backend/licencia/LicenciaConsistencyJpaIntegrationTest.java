@@ -257,7 +257,7 @@ class LicenciaConsistencyJpaIntegrationTest {
 
         mockMvc.perform(multipart("/api/licencias/solicitar")
                         .file(solicitudPart)
-                        .with(user("cons_activo").roles("DOCENTE")))
+                        .with(Objects.requireNonNull(user("cons_activo").roles("DOCENTE"))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.estado").value("PENDIENTE"))
                 .andExpect(jsonPath("$.designacionId").value(activeDocDesigId))
@@ -268,7 +268,7 @@ class LicenciaConsistencyJpaIntegrationTest {
         assertTrue(licenciaRepository.existsActiveOrPendingByDocenteId(activeDocId));
         mockMvc.perform(multipart("/api/licencias/solicitar")
                         .file(solicitudPart)
-                        .with(user("cons_activo").roles("DOCENTE")))
+                        .with(Objects.requireNonNull(user("cons_activo").roles("DOCENTE"))))
                 .andExpect(status().isConflict());
 
         // Designacion remains 'Activo' and Tramite was registered as SOLICITUD_LICENCIA / PENDIENTE

@@ -169,7 +169,8 @@ public class UsuarioImportService {
                     case DOCENTE -> parseDocentesSheet(sheet, evaluator, dataFormatter, docenteRows, errors);
                     case ADMIN_UNIDAD -> parseAdminUnidadSheet(sheet, evaluator, dataFormatter,
                             unidadesByNormalizedName, unidadesById, adminUnidadRows, errors);
-                    case ADMIN_GLOBAL -> parseAdminGlobalSheet(sheet, evaluator, dataFormatter, adminGlobalRows, errors);
+                    case ADMIN_GLOBAL ->
+                        parseAdminGlobalSheet(sheet, evaluator, dataFormatter, adminGlobalRows, errors);
                     case AUDITOR -> parseAuditoresSheet(sheet, evaluator, dataFormatter, auditorRows, errors);
                 }
             }
@@ -276,7 +277,8 @@ public class UsuarioImportService {
         int totalCreados = persistenceResult.totalCreados();
         String msg = warnings.isEmpty()
                 ? "Se importaron " + totalCreados + " usuarios exitosamente."
-                : "Se importaron " + totalCreados + " usuarios exitosamente, pero hubo advertencias al enviar algunos correos.";
+                : "Se importaron " + totalCreados
+                        + " usuarios exitosamente, pero hubo advertencias al enviar algunos correos.";
 
         return UsuarioImportResultDTO.builder()
                 .exitoso(true)
@@ -396,17 +398,28 @@ public class UsuarioImportService {
         Integer colTelefonos = findColumn(headers, "telefonos", "telefono");
 
         List<String> missingHeaders = new ArrayList<>();
-        if (colUsername == null) missingHeaders.add("Username *");
-        if (colApellido == null) missingHeaders.add("Apellido *");
-        if (colNombre == null) missingHeaders.add("Nombre *");
-        if (colEmail == null) missingHeaders.add("Email Institucional *");
-        if (colDni == null) missingHeaders.add("DNI *");
-        if (colCuil == null) missingHeaders.add("CUIL *");
-        if (colFechaIngreso == null) missingHeaders.add("Fecha Ingreso *");
+        if (colUsername == null)
+            missingHeaders.add("Username *");
+        if (colApellido == null)
+            missingHeaders.add("Apellido *");
+        if (colNombre == null)
+            missingHeaders.add("Nombre *");
+        if (colEmail == null)
+            missingHeaders.add("Email Institucional *");
+        if (colDni == null)
+            missingHeaders.add("DNI *");
+        if (colCuil == null)
+            missingHeaders.add("CUIL *");
+        if (colFechaIngreso == null)
+            missingHeaders.add("Fecha Ingreso *");
 
         if (!missingHeaders.isEmpty()) {
             addError(errors, sheetName, 1, "Encabezados", String.join(", ", missingHeaders),
                     "Faltan columnas obligatorias en la hoja: " + String.join(", ", missingHeaders));
+            return;
+        }
+        if (colUsername == null || colApellido == null || colNombre == null || colEmail == null
+                || colDni == null || colCuil == null || colFechaIngreso == null) {
             return;
         }
 
@@ -418,10 +431,14 @@ public class UsuarioImportService {
             int excelRow = r + 1;
             int errorsBefore = errors.size();
 
-            String username = validateUsername(sheetName, excelRow, readCell(row, colUsername, evaluator, formatter), errors);
-            String apellido = validateRequiredText(sheetName, excelRow, "Apellido", readCell(row, colApellido, evaluator, formatter), 50, errors);
-            String nombre = validateRequiredText(sheetName, excelRow, "Nombre", readCell(row, colNombre, evaluator, formatter), 50, errors);
-            String email = validateEmail(sheetName, excelRow, "Email Institucional", readCell(row, colEmail, evaluator, formatter), errors);
+            String username = validateUsername(sheetName, excelRow, readCell(row, colUsername, evaluator, formatter),
+                    errors);
+            String apellido = validateRequiredText(sheetName, excelRow, "Apellido",
+                    readCell(row, colApellido, evaluator, formatter), 50, errors);
+            String nombre = validateRequiredText(sheetName, excelRow, "Nombre",
+                    readCell(row, colNombre, evaluator, formatter), 50, errors);
+            String email = validateEmail(sheetName, excelRow, "Email Institucional",
+                    readCell(row, colEmail, evaluator, formatter), errors);
 
             String tipoDniRaw = colTipoDni != null ? readCell(row, colTipoDni, evaluator, formatter) : null;
             String tipoDni = "DNI";
@@ -437,9 +454,11 @@ public class UsuarioImportService {
             Long dni = parseDni(sheetName, excelRow, row.getCell(colDni), evaluator, formatter, errors);
             Long cuil = parseCuil(sheetName, excelRow, row.getCell(colCuil), evaluator, formatter, errors);
             Integer legajo = colLegajo != null
-                    ? parseOptionalPositiveInt(sheetName, excelRow, "Legajo", row.getCell(colLegajo), evaluator, formatter, errors)
+                    ? parseOptionalPositiveInt(sheetName, excelRow, "Legajo", row.getCell(colLegajo), evaluator,
+                            formatter, errors)
                     : null;
-            LocalDate fechaIngreso = parseRequiredDate(sheetName, excelRow, "Fecha Ingreso", row.getCell(colFechaIngreso),
+            LocalDate fechaIngreso = parseRequiredDate(sheetName, excelRow, "Fecha Ingreso",
+                    row.getCell(colFechaIngreso),
                     evaluator, formatter, errors);
 
             String domicilio = colDomicilio != null ? readCell(row, colDomicilio, evaluator, formatter) : null;
@@ -506,16 +525,26 @@ public class UsuarioImportService {
         Integer colTelefonos = findColumn(headers, "telefonos", "telefono");
 
         List<String> missingHeaders = new ArrayList<>();
-        if (colUsername == null) missingHeaders.add("Username *");
-        if (colApellido == null) missingHeaders.add("Apellido *");
-        if (colNombre == null) missingHeaders.add("Nombre *");
-        if (colCorreo == null) missingHeaders.add("Correo *");
-        if (colCargo == null) missingHeaders.add("Cargo *");
-        if (colUnidad == null) missingHeaders.add("Unidad *");
+        if (colUsername == null)
+            missingHeaders.add("Username *");
+        if (colApellido == null)
+            missingHeaders.add("Apellido *");
+        if (colNombre == null)
+            missingHeaders.add("Nombre *");
+        if (colCorreo == null)
+            missingHeaders.add("Correo *");
+        if (colCargo == null)
+            missingHeaders.add("Cargo *");
+        if (colUnidad == null)
+            missingHeaders.add("Unidad *");
 
         if (!missingHeaders.isEmpty()) {
             addError(errors, sheetName, 1, "Encabezados", String.join(", ", missingHeaders),
                     "Faltan columnas obligatorias en la hoja: " + String.join(", ", missingHeaders));
+            return;
+        }
+        if (colUsername == null || colApellido == null || colNombre == null
+                || colCorreo == null || colCargo == null || colUnidad == null) {
             return;
         }
 
@@ -527,10 +556,14 @@ public class UsuarioImportService {
             int excelRow = r + 1;
             int errorsBefore = errors.size();
 
-            String username = validateUsername(sheetName, excelRow, readCell(row, colUsername, evaluator, formatter), errors);
-            String apellido = validateRequiredText(sheetName, excelRow, "Apellido", readCell(row, colApellido, evaluator, formatter), 50, errors);
-            String nombre = validateRequiredText(sheetName, excelRow, "Nombre", readCell(row, colNombre, evaluator, formatter), 50, errors);
-            String correo = validateEmail(sheetName, excelRow, "Correo", readCell(row, colCorreo, evaluator, formatter), errors);
+            String username = validateUsername(sheetName, excelRow, readCell(row, colUsername, evaluator, formatter),
+                    errors);
+            String apellido = validateRequiredText(sheetName, excelRow, "Apellido",
+                    readCell(row, colApellido, evaluator, formatter), 50, errors);
+            String nombre = validateRequiredText(sheetName, excelRow, "Nombre",
+                    readCell(row, colNombre, evaluator, formatter), 50, errors);
+            String correo = validateEmail(sheetName, excelRow, "Correo", readCell(row, colCorreo, evaluator, formatter),
+                    errors);
 
             String cargoRaw = readCell(row, colCargo, evaluator, formatter);
             CargoAdminUnidad cargo = null;
@@ -586,11 +619,16 @@ public class UsuarioImportService {
         Integer colTelefonos = findColumn(headers, "telefonos", "telefono");
 
         List<String> missingHeaders = new ArrayList<>();
-        if (colUsername == null) missingHeaders.add("Username *");
-        if (colApellido == null) missingHeaders.add("Apellido *");
-        if (colNombre == null) missingHeaders.add("Nombre *");
-        if (colCorreo == null) missingHeaders.add("Correo *");
-        if (colCargo == null) missingHeaders.add("Cargo *");
+        if (colUsername == null)
+            missingHeaders.add("Username *");
+        if (colApellido == null)
+            missingHeaders.add("Apellido *");
+        if (colNombre == null)
+            missingHeaders.add("Nombre *");
+        if (colCorreo == null)
+            missingHeaders.add("Correo *");
+        if (colCargo == null)
+            missingHeaders.add("Cargo *");
 
         if (!missingHeaders.isEmpty()) {
             addError(errors, sheetName, 1, "Encabezados", String.join(", ", missingHeaders),
@@ -606,10 +644,14 @@ public class UsuarioImportService {
             int excelRow = r + 1;
             int errorsBefore = errors.size();
 
-            String username = validateUsername(sheetName, excelRow, readCell(row, colUsername, evaluator, formatter), errors);
-            String apellido = validateRequiredText(sheetName, excelRow, "Apellido", readCell(row, colApellido, evaluator, formatter), 50, errors);
-            String nombre = validateRequiredText(sheetName, excelRow, "Nombre", readCell(row, colNombre, evaluator, formatter), 50, errors);
-            String correo = validateEmail(sheetName, excelRow, "Correo", readCell(row, colCorreo, evaluator, formatter), errors);
+            String username = validateUsername(sheetName, excelRow, readCell(row, colUsername, evaluator, formatter),
+                    errors);
+            String apellido = validateRequiredText(sheetName, excelRow, "Apellido",
+                    readCell(row, colApellido, evaluator, formatter), 50, errors);
+            String nombre = validateRequiredText(sheetName, excelRow, "Nombre",
+                    readCell(row, colNombre, evaluator, formatter), 50, errors);
+            String correo = validateEmail(sheetName, excelRow, "Correo", readCell(row, colCorreo, evaluator, formatter),
+                    errors);
 
             String cargoRaw = readCell(row, colCargo, evaluator, formatter);
             CargoAdminGlobal cargo = null;
@@ -653,11 +695,16 @@ public class UsuarioImportService {
         Integer colTelefonos = findColumn(headers, "telefonos", "telefono");
 
         List<String> missingHeaders = new ArrayList<>();
-        if (colUsername == null) missingHeaders.add("Username *");
-        if (colApellido == null) missingHeaders.add("Apellido *");
-        if (colNombre == null) missingHeaders.add("Nombre *");
-        if (colCorreo == null) missingHeaders.add("Correo *");
-        if (colCargo == null) missingHeaders.add("Cargo *");
+        if (colUsername == null)
+            missingHeaders.add("Username *");
+        if (colApellido == null)
+            missingHeaders.add("Apellido *");
+        if (colNombre == null)
+            missingHeaders.add("Nombre *");
+        if (colCorreo == null)
+            missingHeaders.add("Correo *");
+        if (colCargo == null)
+            missingHeaders.add("Cargo *");
 
         if (!missingHeaders.isEmpty()) {
             addError(errors, sheetName, 1, "Encabezados", String.join(", ", missingHeaders),
@@ -673,10 +720,14 @@ public class UsuarioImportService {
             int excelRow = r + 1;
             int errorsBefore = errors.size();
 
-            String username = validateUsername(sheetName, excelRow, readCell(row, colUsername, evaluator, formatter), errors);
-            String apellido = validateRequiredText(sheetName, excelRow, "Apellido", readCell(row, colApellido, evaluator, formatter), 50, errors);
-            String nombre = validateRequiredText(sheetName, excelRow, "Nombre", readCell(row, colNombre, evaluator, formatter), 50, errors);
-            String correo = validateEmail(sheetName, excelRow, "Correo", readCell(row, colCorreo, evaluator, formatter), errors);
+            String username = validateUsername(sheetName, excelRow, readCell(row, colUsername, evaluator, formatter),
+                    errors);
+            String apellido = validateRequiredText(sheetName, excelRow, "Apellido",
+                    readCell(row, colApellido, evaluator, formatter), 50, errors);
+            String nombre = validateRequiredText(sheetName, excelRow, "Nombre",
+                    readCell(row, colNombre, evaluator, formatter), 50, errors);
+            String correo = validateEmail(sheetName, excelRow, "Correo", readCell(row, colCorreo, evaluator, formatter),
+                    errors);
 
             String cargoRaw = readCell(row, colCargo, evaluator, formatter);
             CargoAuditor cargo = null;
@@ -719,7 +770,8 @@ public class UsuarioImportService {
             checkDuplicate(seenUsernames, row.username().toLowerCase(Locale.ROOT), row.hoja(), row.fila(),
                     "Username", row.username(), "El nombre de usuario está duplicado dentro del archivo", errors);
             checkDuplicate(seenEmails, row.emailInstitucional().toLowerCase(Locale.ROOT), row.hoja(), row.fila(),
-                    "Email Institucional", row.emailInstitucional(), "El correo electrónico está duplicado dentro del archivo", errors);
+                    "Email Institucional", row.emailInstitucional(),
+                    "El correo electrónico está duplicado dentro del archivo", errors);
             checkDuplicate(seenDnis, row.dni(), row.hoja(), row.fila(),
                     "DNI", String.valueOf(row.dni()), "El DNI está duplicado dentro del archivo", errors);
             checkDuplicate(seenCuils, row.cuil(), row.hoja(), row.fila(),
@@ -764,7 +816,8 @@ public class UsuarioImportService {
         String location = hoja + " (fila " + fila + ")";
         String existingLocation = seenMap.putIfAbsent(key, location);
         if (existingLocation != null) {
-            addError(errors, hoja, fila, campo, displayValue, baseMessage + " (ya aparece en " + existingLocation + ").");
+            addError(errors, hoja, fila, campo, displayValue,
+                    baseMessage + " (ya aparece en " + existingLocation + ").");
         }
     }
 
@@ -803,9 +856,12 @@ public class UsuarioImportService {
             allEmailsLower.add(r.correo().toLowerCase(Locale.ROOT));
         }
 
-        Set<String> existingUsernames = queryInBatches(allUsernamesLower, usuarioRepository::findExistingUsernamesLower);
-        Set<String> existingEmails = new HashSet<>(queryInBatches(allEmailsLower, usuarioRepository::findExistingCorreosLower));
-        existingEmails.addAll(queryInBatches(allEmailsLower, docenteRepository::findExistingEmailsInstitucionalesLower));
+        Set<String> existingUsernames = queryInBatches(allUsernamesLower,
+                usuarioRepository::findExistingUsernamesLower);
+        Set<String> existingEmails = new HashSet<>(
+                queryInBatches(allEmailsLower, usuarioRepository::findExistingCorreosLower));
+        existingEmails
+                .addAll(queryInBatches(allEmailsLower, docenteRepository::findExistingEmailsInstitucionalesLower));
         Set<Long> existingDnis = queryInBatches(allDnis, docenteRepository::findExistingDnis);
         Set<Long> existingCuils = queryInBatches(allCuils, docenteRepository::findExistingCuils);
         Set<Integer> existingLegajos = queryInBatches(allLegajos, docenteRepository::findExistingLegajos);
@@ -908,7 +964,7 @@ public class UsuarioImportService {
         }
         if (responsable.getId() != null) {
             return adminUnidadRepository.findById(Objects.requireNonNull(responsable.getId()))
-                    .map(AdminUnidad::getUnidad)
+                    .map(au -> au != null ? au.getUnidad() : null)
                     .orElse(null);
         }
         return null;

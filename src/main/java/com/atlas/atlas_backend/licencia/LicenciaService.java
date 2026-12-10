@@ -290,10 +290,12 @@ public class LicenciaService {
         if (request == null) {
             throw new IllegalArgumentException("La solicitud de licencia no puede ser nula.");
         }
-        if (request.getDesignacionId() == null) {
+        Integer designacionId = request.getDesignacionId();
+        if (designacionId == null) {
             throw new IllegalArgumentException("La designación es obligatoria.");
         }
-        if (request.getMotivoId() == null) {
+        Integer motivoId = request.getMotivoId();
+        if (motivoId == null) {
             throw new IllegalArgumentException("El motivo de licencia es obligatorio.");
         }
         if (request.getFechaInicio() == null) {
@@ -309,17 +311,18 @@ public class LicenciaService {
         Usuario usuario = usuarioRepository.findByUsername(username)
                 .orElseThrow(() -> new NoSuchElementException("Usuario no encontrado"));
 
-        if (usuario.getId() == null) {
+        Integer usuarioId = usuario.getId();
+        if (usuarioId == null) {
             throw new IllegalArgumentException("ID de usuario nulo");
         }
 
-        Docente docente = docenteRepository.findById(usuario.getId())
+        Docente docente = docenteRepository.findById(usuarioId)
                 .orElseThrow(() -> new AccessDeniedException(
                         "El usuario autenticado no corresponde a un docente registrado."));
 
-        Designacion designacion = designacionRepository.findById(request.getDesignacionId())
+        Designacion designacion = designacionRepository.findById(designacionId)
                 .orElseThrow(() -> new NoSuchElementException(
-                        "Designación no encontrada con ID: " + request.getDesignacionId()));
+                        "Designación no encontrada con ID: " + designacionId));
 
         if (designacion.getUsuarioId() == null || !designacion.getUsuarioId().equals(docente.getId())) {
             throw new AccessDeniedException(
@@ -338,9 +341,9 @@ public class LicenciaService {
                     "El docente ya posee una licencia activa o pendiente de aprobación y no puede solicitar una nueva.");
         }
 
-        MotivoLicencia motivo = motivoLicenciaRepository.findById(request.getMotivoId())
+        MotivoLicencia motivo = motivoLicenciaRepository.findById(motivoId)
                 .orElseThrow(() -> new NoSuchElementException(
-                        "Motivo de licencia no encontrado con ID: " + request.getMotivoId()));
+                        "Motivo de licencia no encontrado con ID: " + motivoId));
 
         if (motivo.getDiasCorresp() != null && motivo.getDiasCorresp() > 0
                 && request.getCantidadDias() > motivo.getDiasCorresp()) {
@@ -381,7 +384,7 @@ public class LicenciaService {
         List<Cargo> cargos = cargoRepository.findByDesignacionDesignacionIdIn(
                 List.of(designacion.getDesignacionId()));
         Unidad unidad = cargos.stream()
-                .map(Cargo::getUnidad)
+                .map(cargo -> cargo != null ? cargo.getUnidad() : null)
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
@@ -435,9 +438,10 @@ public class LicenciaService {
             String normalizedContentType = contentType != null ? contentType.toLowerCase(Locale.ROOT) : "";
             boolean validContentType = ALLOWED_CONTENT_TYPES.contains(normalizedContentType);
             boolean genericOctetStream = "application/octet-stream".equals(normalizedContentType) || normalizedContentType.isBlank();
-            boolean hasExtension = originalFilename != null && originalFilename.contains(".");
+            boolean hasExtension = false;
             boolean validExtension = false;
-            if (hasExtension) {
+            if (originalFilename != null && originalFilename.contains(".")) {
+                hasExtension = true;
                 String ext = originalFilename.substring(originalFilename.lastIndexOf(".")).toLowerCase(Locale.ROOT);
                 validExtension = ALLOWED_EXTENSIONS.contains(ext);
             }
