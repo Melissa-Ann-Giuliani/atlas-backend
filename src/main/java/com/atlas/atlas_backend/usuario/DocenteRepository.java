@@ -18,6 +18,22 @@ public interface DocenteRepository extends JpaRepository<Docente, Integer> {
 
     boolean existsByEmailInstitucionalAndIdNot(String emailInstitucional, Integer id);
 
+    @org.springframework.data.jpa.repository.Query("SELECT LOWER(d.emailInstitucional) FROM Docente d WHERE d.emailInstitucional IS NOT NULL AND LOWER(d.emailInstitucional) IN :emails")
+    java.util.Set<String> findExistingEmailsInstitucionalesLower(
+            @org.springframework.data.repository.query.Param("emails") java.util.Collection<String> emails);
+
+    @org.springframework.data.jpa.repository.Query("SELECT d.dni FROM Docente d WHERE d.dni IN :dnis")
+    java.util.Set<Long> findExistingDnis(
+            @org.springframework.data.repository.query.Param("dnis") java.util.Collection<Long> dnis);
+
+    @org.springframework.data.jpa.repository.Query("SELECT d.cuil FROM Docente d WHERE d.cuil IN :cuils")
+    java.util.Set<Long> findExistingCuils(
+            @org.springframework.data.repository.query.Param("cuils") java.util.Collection<Long> cuils);
+
+    @org.springframework.data.jpa.repository.Query("SELECT d.legajo FROM Docente d WHERE d.legajo IS NOT NULL AND d.legajo IN :legajos")
+    java.util.Set<Integer> findExistingLegajos(
+            @org.springframework.data.repository.query.Param("legajos") java.util.Collection<Integer> legajos);
+
     java.util.List<Docente> findByEstadoIgnoreCase(String estado);
 
     @org.springframework.data.jpa.repository.Query("SELECT d.id, d.estado FROM Docente d WHERE d.id IN :ids")

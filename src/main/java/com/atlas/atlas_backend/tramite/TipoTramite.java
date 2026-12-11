@@ -4,6 +4,7 @@ public enum TipoTramite {
     DESIGNACION("Designación"),
     REDESIGNACION("Redesignación"),
     LICENCIA("Licencia"),
+    SOLICITUD_LICENCIA("Solicitud de Licencia"),
     SUBROGACION("Subrogación"),
     RENUNCIA("Renuncia"),
     MODIFICACION_DATOS("Modificación de Datos"),

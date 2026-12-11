@@ -15,6 +15,14 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
 
     boolean existsByCorreoAndIdNot(String correo, Integer id);
 
+    @org.springframework.data.jpa.repository.Query("SELECT LOWER(u.username) FROM Usuario u WHERE LOWER(u.username) IN :usernames")
+    java.util.Set<String> findExistingUsernamesLower(
+            @org.springframework.data.repository.query.Param("usernames") java.util.Collection<String> usernames);
+
+    @org.springframework.data.jpa.repository.Query("SELECT LOWER(u.correo) FROM Usuario u WHERE u.correo IS NOT NULL AND LOWER(u.correo) IN :correos")
+    java.util.Set<String> findExistingCorreosLower(
+            @org.springframework.data.repository.query.Param("correos") java.util.Collection<String> correos);
+
     @org.springframework.data.jpa.repository.Query("""
         SELECT u FROM Usuario u
         JOIN u.rol r

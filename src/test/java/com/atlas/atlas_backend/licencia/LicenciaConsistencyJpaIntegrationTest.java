@@ -6,6 +6,10 @@ import com.atlas.atlas_backend.categoria.Categoria;
 import com.atlas.atlas_backend.dedicacion.Dedicacion;
 import com.atlas.atlas_backend.designacion.Designacion;
 import com.atlas.atlas_backend.origen.Origen;
+import com.atlas.atlas_backend.tramite.EstadoTramite;
+import com.atlas.atlas_backend.tramite.TipoTramite;
+import com.atlas.atlas_backend.tramite.Tramite;
+import com.atlas.atlas_backend.tramite.TramiteRepository;
 import com.atlas.atlas_backend.unidad.TipoUnidad;
 import com.atlas.atlas_backend.unidad.Unidad;
 import com.atlas.atlas_backend.usuario.Docente;
@@ -18,22 +22,29 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -63,6 +74,12 @@ class LicenciaConsistencyJpaIntegrationTest {
 
     @Autowired
     private LicenciaExpirationService licenciaExpirationService;
+
+    @Autowired
+    private LicenciaRepository licenciaRepository;
+
+    @Autowired
+    private TramiteRepository tramiteRepository;
 
     @MockBean
     private JavaMailSender mailSender;
@@ -210,6 +227,66 @@ class LicenciaConsistencyJpaIntegrationTest {
 
         // --- PART 3: AFTER scheduled job runs (endpoints remain 100% consistent) ---
         assertAllEndpointsConsistent();
+
+        // --- PART 4 (RF-12): Pending leave request flow & exclusion from GET /api/licencias ---
+        Integer activeDocDesigId = transactionTemplate.execute(status -> {
+            Designacion d = entityManager.createQuery(
+                    "SELECT des FROM Designacion des JOIN Docente doc ON doc.id = des.usuarioId WHERE doc.username = 'cons_activo'",
+                    Designacion.class).getSingleResult();
+            return d.getDesignacionId();
+        });
+        Integer activeDocId = transactionTemplate.execute(status ->
+                entityManager.createQuery("SELECT doc.id FROM Docente doc WHERE doc.username = 'cons_activo'", Integer.class)
+                        .getSingleResult());
+
+        assertFalse(licenciaRepository.existsActiveOrPendingByDocenteId(activeDocId));
+        assertTrue(licenciaRepository.existsActiveOrPendingByDocenteId(ids.docActiveLicId()));
+
+        String solicitudJson = """
+                {
+                  "designacionId": %d,
+                  "motivoId": 501,
+                  "fechaInicio": "%s",
+                  "cantidadDias": 5,
+                  "observaciones": "Solicitud de prueba RF-12"
+                }
+                """.formatted(activeDocDesigId, today.plusDays(2));
+
+        MockMultipartFile solicitudPart = new MockMultipartFile(
+                "solicitud", "", MediaType.APPLICATION_JSON_VALUE, solicitudJson.getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/licencias/solicitar")
+                        .file(solicitudPart)
+                        .with(Objects.requireNonNull(user("cons_activo").roles("DOCENTE"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estado").value("PENDIENTE"))
+                .andExpect(jsonPath("$.designacionId").value(activeDocDesigId))
+                .andExpect(jsonPath("$.fechaFinEstim").value(today.plusDays(7).toString()))
+                .andExpect(jsonPath("$.mensaje").value(LicenciaService.MENSAJE_SOLICITUD_ENVIADA));
+
+        // Docente now has a PENDIENTE leave -> blocked from requesting another one (409)
+        assertTrue(licenciaRepository.existsActiveOrPendingByDocenteId(activeDocId));
+        mockMvc.perform(multipart("/api/licencias/solicitar")
+                        .file(solicitudPart)
+                        .with(Objects.requireNonNull(user("cons_activo").roles("DOCENTE"))))
+                .andExpect(status().isConflict());
+
+        // Designacion remains 'Activo' and Tramite was registered as SOLICITUD_LICENCIA / PENDIENTE
+        transactionTemplate.executeWithoutResult(status -> {
+            entityManager.clear();
+            assertEquals("Activo", entityManager.find(Designacion.class, activeDocDesigId).getDesignacionEstadoActual());
+            List<Tramite> tramites = tramiteRepository.findAll();
+            assertTrue(tramites.stream().anyMatch(t ->
+                    t.getTipoTramite() == TipoTramite.SOLICITUD_LICENCIA
+                            && t.getEstado() == EstadoTramite.PENDIENTE
+                            && Objects.equals(t.getDocente().getId(), activeDocId)));
+        });
+
+        // Regression check: GET /api/licencias MUST NOT include the PENDIENTE request
+        mockMvc.perform(get("/api/licencias"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].nroResolucion").value("LIC-ACT-1"));
     }
 
     private void assertAllEndpointsConsistent() throws Exception {
@@ -317,6 +394,7 @@ class LicenciaConsistencyJpaIntegrationTest {
         l.setFechaFin(fechaFin);
         l.setFechaFinEstim(fechaFinEstim);
         l.setCantidadDias(cantidadDias);
+        l.setEstado("APROBADA");
         l.setMotivo(motivo);
         l.setDesignacion(designacion);
         entityManager.persist(l);

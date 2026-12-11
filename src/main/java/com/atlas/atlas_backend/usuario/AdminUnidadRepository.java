@@ -16,4 +16,6 @@ public interface AdminUnidadRepository extends JpaRepository<AdminUnidad, Intege
 
     @Query("SELECT au.id, au.cargoNombre, u.unidadNombre FROM AdminUnidad au LEFT JOIN au.unidad u WHERE au.id IN :ids")
     List<Object[]> findHistorialInfoByIds(@Param("ids") List<Integer> ids);
+
+    List<AdminUnidad> findByUnidadUnidadIdAndActivoTrue(Integer unidadId);
 }
