@@ -41,6 +41,9 @@ public class Licencia {
     @Column(name = "licencia_observaciones", length = 500)
     private String observaciones;
 
+    @Column(name = "licencia_motivo_rechazo", length = 500)
+    private String motivoRechazo;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "designacion_id", nullable = false)
     private Designacion designacion;

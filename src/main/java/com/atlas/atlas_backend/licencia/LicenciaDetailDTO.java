@@ -18,9 +18,12 @@ public class LicenciaDetailDTO {
     private String motivoNombre;
     private Integer motivoDiasCorresp;
     private String estado;
+    private String observaciones;
+    private String motivoRechazo;
 
     // Docente Info
     private Integer docenteId;
+    private Integer docenteLegajo;
     private String docenteNombreCompleto;
     private Long docenteDni;
     private Long docenteCuil;

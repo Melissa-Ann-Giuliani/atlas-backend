@@ -104,6 +104,8 @@ public class LicenciaServiceTest {
         adminGlobalUser = new Usuario();
         adminGlobalUser.setId(1);
         adminGlobalUser.setUsername("admin_global");
+        adminGlobalUser.setNombre("Ana");
+        adminGlobalUser.setApellido("Lopez");
         adminGlobalUser.setRol(rolGlobal);
 
         Rol rolUnidad = new Rol();
@@ -112,6 +114,8 @@ public class LicenciaServiceTest {
         adminUnidadUser = new Usuario();
         adminUnidadUser.setId(2);
         adminUnidadUser.setUsername("admin_unidad");
+        adminUnidadUser.setNombre("Carlos");
+        adminUnidadUser.setApellido("Ruiz");
         adminUnidadUser.setRol(rolUnidad);
 
         unidadMatematica = new Unidad();
@@ -150,11 +154,13 @@ public class LicenciaServiceTest {
 
         docente = new Docente();
         docente.setId(50);
+        docente.setLegajo(12345);
         docente.setNombre("Pablo");
         docente.setApellido("Gutierrez");
         docente.setDni(40111222L);
         docente.setCuil(20401112224L);
         docente.setEmailInstitucional("pablo.gutierrez@atlas.edu");
+        docente.setEstado("Activo");
 
         Categoria cat = new Categoria();
         cat.setCategoriaNombre("Profesor Adjunto");
@@ -609,5 +615,370 @@ public class LicenciaServiceTest {
         assertThrows(IllegalArgumentException.class, () ->
                 licenciaService.solicitarLicencia("pgutierrez", req, List.of(exeFile)));
         verify(licenciaRepository, never()).save(any());
+    }
+
+    // --- RF-13: getSolicitudesLicencia, getLicenciaDetails (RF-13), aprobarLicencia, rechazarLicencia ---
+
+    @Test
+    void getSolicitudesLicencia_GlobalAdmin_DefaultsToPendienteAndSupportsTodas() throws Exception {
+        when(usuarioRepository.findByUsername("admin_global")).thenReturn(Optional.of(adminGlobalUser));
+
+        LicenciaSolicitudListDTO dto = mock(LicenciaSolicitudListDTO.class);
+        Page<LicenciaSolicitudListDTO> page = new PageImpl<>(Objects.requireNonNull(List.of(dto)));
+        when(licenciaRepository.findSolicitudesLicencia(isNull(), eq("PENDIENTE"), isNull(), isNull(), isNull(), isNull(), any()))
+                .thenReturn(page);
+        when(licenciaRepository.findSolicitudesLicencia(isNull(), isNull(), isNull(), eq(2), isNull(), isNull(), any()))
+                .thenReturn(page);
+
+        Pageable pageable = PageRequest.of(0, 10);
+        Page<LicenciaSolicitudListDTO> resDefault = licenciaService.getSolicitudesLicencia(
+                "admin_global", null, null, null, null, null, null, pageable);
+        assertEquals(1, resDefault.getTotalElements());
+        verify(licenciaRepository).findSolicitudesLicencia(isNull(), eq("PENDIENTE"), isNull(), isNull(), isNull(), isNull(), eq(pageable));
+
+        Page<LicenciaSolicitudListDTO> resTodas = licenciaService.getSolicitudesLicencia(
+                "admin_global", "TODAS", "", 2, null, null, null, pageable);
+        assertEquals(1, resTodas.getTotalElements());
+        verify(licenciaRepository).findSolicitudesLicencia(isNull(), isNull(), isNull(), eq(2), isNull(), isNull(), eq(pageable));
+    }
+
+    @Test
+    void getSolicitudesLicencia_UnitAdmin_IgnoresRequestedUnidadIdAndForcesOwnUnit() throws Exception {
+        when(usuarioRepository.findByUsername("admin_unidad")).thenReturn(Optional.of(adminUnidadUser));
+        when(adminUnidadRepository.findById(2)).thenReturn(Optional.of(adminUnidad));
+
+        Page<LicenciaSolicitudListDTO> page = new PageImpl<>(Objects.requireNonNull(List.of()));
+        when(licenciaRepository.findSolicitudesLicencia(eq(10), eq("PENDIENTE"), isNull(), isNull(), isNull(), isNull(), any()))
+                .thenReturn(page);
+
+        Pageable pageable = PageRequest.of(0, 10);
+        licenciaService.getSolicitudesLicencia("admin_unidad", "PENDIENTE", null, null, null, null, 20, pageable);
+
+        verify(licenciaRepository).findSolicitudesLicencia(eq(10), eq("PENDIENTE"), isNull(), isNull(), isNull(), isNull(), eq(pageable));
+    }
+
+    @Test
+    void getLicenciaDetails_PendingRequestIncludesLegajoObservacionesAndRealEstado() throws Exception {
+        licencia.setEstado("PENDIENTE");
+        licencia.setNroResolucion(null);
+        licencia.setObservaciones("Adjunto certificado médico");
+        licencia.setMotivoRechazo(null);
+
+        when(usuarioRepository.findByUsername("admin_global")).thenReturn(Optional.of(adminGlobalUser));
+        when(licenciaRepository.findById(1)).thenReturn(Optional.of(licencia));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(100))).thenReturn(List.of(cargo));
+        when(docenteRepository.findById(50)).thenReturn(Optional.of(docente));
+        when(archivoRepository.findByTipoTramiteAndTramiteId("LICENCIA", 1)).thenReturn(List.of());
+
+        LicenciaDetailDTO detail = licenciaService.getLicenciaDetails(1, "admin_global");
+
+        assertEquals(12345, detail.getDocenteLegajo());
+        assertEquals("Adjunto certificado médico", detail.getObservaciones());
+        assertNull(detail.getMotivoRechazo());
+        assertEquals("PENDIENTE", detail.getEstado());
+    }
+
+    @Test
+    void getLicenciaDetails_DocenteOwner_Succeeds_AndForeignDocente_ThrowsAccessDenied() throws Exception {
+        Rol rolDocente = new Rol();
+        rolDocente.setNombre("Docente");
+
+        Usuario ownerDocente = new Usuario();
+        ownerDocente.setId(50);
+        ownerDocente.setUsername("pgutierrez");
+        ownerDocente.setRol(rolDocente);
+
+        Usuario otherDocente = new Usuario();
+        otherDocente.setId(99);
+        otherDocente.setUsername("otro_docente");
+        otherDocente.setRol(rolDocente);
+
+        licencia.setEstado("APROBADA");
+        when(licenciaRepository.findById(1)).thenReturn(Optional.of(licencia));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(100))).thenReturn(List.of(cargo));
+        when(docenteRepository.findById(50)).thenReturn(Optional.of(docente));
+        when(archivoRepository.findByTipoTramiteAndTramiteId("LICENCIA", 1)).thenReturn(List.of());
+
+        when(usuarioRepository.findByUsername("pgutierrez")).thenReturn(Optional.of(ownerDocente));
+        LicenciaDetailDTO ownDetail = licenciaService.getLicenciaDetails(1, "pgutierrez");
+        assertEquals("APROBADA", ownDetail.getEstado());
+        assertEquals(12345, ownDetail.getDocenteLegajo());
+
+        when(usuarioRepository.findByUsername("otro_docente")).thenReturn(Optional.of(otherDocente));
+        assertThrows(AccessDeniedException.class, () ->
+                licenciaService.getLicenciaDetails(1, "otro_docente"));
+    }
+
+    @Test
+    void aprobarLicencia_ImmediateStartWithManualResolucion_UpdatesStatusesTramiteAndNotifies() {
+        designacion.setDesignacionEstadoActual("Activo");
+        cargo.setEstado("Asignado");
+        docente.setEstado("Activo");
+
+        Licencia pendiente = new Licencia();
+        pendiente.setId(10);
+        pendiente.setEstado("PENDIENTE");
+        pendiente.setFechaInicio(LocalDate.now());
+        pendiente.setFechaFinEstim(LocalDate.now().plusDays(10));
+        pendiente.setCantidadDias(10);
+        pendiente.setObservaciones("Reposo");
+        pendiente.setMotivo(motivo);
+        pendiente.setDesignacion(designacion);
+
+        AprobarLicenciaRequest req = new AprobarLicenciaRequest();
+        req.setNroResolucion("RES-LIC-2026/01");
+
+        when(licenciaRepository.findById(10)).thenReturn(Optional.of(pendiente));
+        when(usuarioRepository.findByUsername("admin_global")).thenReturn(Optional.of(adminGlobalUser));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(100))).thenReturn(List.of(cargo));
+        when(docenteRepository.findById(50)).thenReturn(Optional.of(docente));
+        when(motivoLicenciaRepository.existsById(1)).thenReturn(true);
+        when(licenciaRepository.existsOverlappingApprovedByDesignacion(
+                eq(100), eq(10), eq(pendiente.getFechaInicio()), eq(pendiente.getFechaFinEstim())))
+                .thenReturn(false);
+        when(licenciaRepository.save(any(Licencia.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(archivoRepository.findByTipoTramiteAndTramiteId("LICENCIA", 10)).thenReturn(List.of());
+
+        GestionLicenciaResponseDTO res = licenciaService.aprobarLicencia(10, "admin_global", req);
+
+        assertEquals(10, res.getId());
+        assertEquals("APROBADA", res.getEstado());
+        assertEquals("RES-LIC-2026/01", res.getNroResolucion());
+        assertEquals("Lopez, Ana", res.getAprobadoPorNombre());
+        assertNotNull(res.getFechaEmision());
+        assertTrue(res.isEstadoAplicadoInmediatamente());
+        assertNotNull(res.getDetalle());
+        assertEquals(12345, res.getDetalle().getDocenteLegajo());
+        assertEquals("APROBADA", res.getDetalle().getEstado());
+
+        assertEquals("Licencia", designacion.getDesignacionEstadoActual());
+        assertEquals("Licencia", cargo.getEstado());
+        assertEquals("Licencia", docente.getEstado());
+        verify(designacionRepository).save(designacion);
+        verify(cargoRepository).save(cargo);
+        verify(docenteRepository).save(docente);
+
+        verify(tramiteService).actualizarEstado(TipoTramite.SOLICITUD_LICENCIA, 10, EstadoTramite.FINALIZADO);
+        verify(tramiteService).registrarTramite(
+                eq(TipoTramite.LICENCIA),
+                eq(EstadoTramite.VIGENTE),
+                eq(docente),
+                eq(unidadMatematica),
+                eq(adminGlobalUser),
+                eq(10),
+                eq("RES-LIC-2026/01"),
+                anyString());
+
+        verify(emailService).sendLicenciaAprobadaNotification(
+                eq("pablo.gutierrez@atlas.edu"),
+                eq("Gutierrez, Pablo"),
+                eq("RES-LIC-2026/01"),
+                eq("Maternidad / Paternidad"),
+                eq(pendiente.getFechaInicio()),
+                eq(pendiente.getFechaFinEstim()),
+                eq(true));
+    }
+
+    @Test
+    void aprobarLicencia_FutureStartWithoutResolucion_AutoGeneratesCodeAndDefersStatusChange() {
+        designacion.setDesignacionEstadoActual("Activo");
+        cargo.setEstado("Asignado");
+        docente.setEstado("Activo");
+
+        Licencia pendiente = new Licencia();
+        pendiente.setId(11);
+        pendiente.setEstado("PENDIENTE");
+        pendiente.setFechaInicio(LocalDate.now().plusDays(5));
+        pendiente.setFechaFinEstim(LocalDate.now().plusDays(15));
+        pendiente.setCantidadDias(10);
+        pendiente.setMotivo(motivo);
+        pendiente.setDesignacion(designacion);
+
+        when(licenciaRepository.findById(11)).thenReturn(Optional.of(pendiente));
+        when(usuarioRepository.findByUsername("admin_unidad")).thenReturn(Optional.of(adminUnidadUser));
+        when(adminUnidadRepository.findById(2)).thenReturn(Optional.of(adminUnidad));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(100))).thenReturn(List.of(cargo));
+        when(docenteRepository.findById(50)).thenReturn(Optional.of(docente));
+        when(motivoLicenciaRepository.existsById(1)).thenReturn(true);
+        when(licenciaRepository.existsOverlappingApprovedByDesignacion(eq(100), eq(11), any(), any()))
+                .thenReturn(false);
+        when(licenciaRepository.save(any(Licencia.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(archivoRepository.findByTipoTramiteAndTramiteId("LICENCIA", 11)).thenReturn(List.of());
+
+        GestionLicenciaResponseDTO res = licenciaService.aprobarLicencia(11, "admin_unidad", null);
+
+        String expectedCode = "LIC-11/" + LocalDate.now().getYear();
+        assertEquals("APROBADA", res.getEstado());
+        assertEquals(expectedCode, res.getNroResolucion());
+        assertFalse(res.isEstadoAplicadoInmediatamente());
+        assertEquals("Activo", designacion.getDesignacionEstadoActual());
+        assertEquals("Asignado", cargo.getEstado());
+        assertEquals("Activo", docente.getEstado());
+        verify(designacionRepository, never()).save(any());
+        verify(cargoRepository, never()).save(any());
+        verify(docenteRepository, never()).save(any());
+    }
+
+    @Test
+    void aprobarLicencia_OverlappingSameDesignacion_ThrowsConflict() {
+        designacion.setDesignacionEstadoActual("Activo");
+        Licencia pendiente = new Licencia();
+        pendiente.setId(13);
+        pendiente.setEstado("PENDIENTE");
+        pendiente.setFechaInicio(LocalDate.now().plusDays(2));
+        pendiente.setFechaFinEstim(LocalDate.now().plusDays(12));
+        pendiente.setCantidadDias(10);
+        pendiente.setMotivo(motivo);
+        pendiente.setDesignacion(designacion);
+
+        when(licenciaRepository.findById(13)).thenReturn(Optional.of(pendiente));
+        when(usuarioRepository.findByUsername("admin_global")).thenReturn(Optional.of(adminGlobalUser));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(100))).thenReturn(List.of(cargo));
+        when(docenteRepository.findById(50)).thenReturn(Optional.of(docente));
+        when(motivoLicenciaRepository.existsById(1)).thenReturn(true);
+        when(licenciaRepository.existsOverlappingApprovedByDesignacion(eq(100), eq(13), any(), any()))
+                .thenReturn(true);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                licenciaService.aprobarLicencia(13, "admin_global", null));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        verify(licenciaRepository, never()).save(any());
+        verify(emailService, never()).sendLicenciaAprobadaNotification(any(), any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void aprobarLicencia_NotPending_ThrowsConflict() {
+        licencia.setEstado("APROBADA");
+        when(licenciaRepository.findById(1)).thenReturn(Optional.of(licencia));
+        when(usuarioRepository.findByUsername("admin_global")).thenReturn(Optional.of(adminGlobalUser));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(100))).thenReturn(List.of(cargo));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                licenciaService.aprobarLicencia(1, "admin_global", null));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+    }
+
+    @Test
+    void aprobarLicencia_InactiveDesignacion_ThrowsBadRequest() {
+        designacion.setDesignacionEstadoActual("Inactivo");
+        Licencia pendiente = new Licencia();
+        pendiente.setId(15);
+        pendiente.setEstado("PENDIENTE");
+        pendiente.setFechaInicio(LocalDate.now());
+        pendiente.setFechaFinEstim(LocalDate.now().plusDays(5));
+        pendiente.setCantidadDias(5);
+        pendiente.setMotivo(motivo);
+        pendiente.setDesignacion(designacion);
+
+        when(licenciaRepository.findById(15)).thenReturn(Optional.of(pendiente));
+        when(usuarioRepository.findByUsername("admin_global")).thenReturn(Optional.of(adminGlobalUser));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(100))).thenReturn(List.of(cargo));
+
+        assertThrows(IllegalArgumentException.class, () ->
+                licenciaService.aprobarLicencia(15, "admin_global", null));
+        verify(licenciaRepository, never()).save(any());
+    }
+
+    @Test
+    void aprobarLicencia_UnitAdminForeignUnit_ThrowsAccessDenied() {
+        Cargo foreignCargo = new Cargo();
+        foreignCargo.setId(300);
+        foreignCargo.setUnidad(unidadHistoria);
+        foreignCargo.setDesignacion(designacion);
+
+        Licencia pendiente = new Licencia();
+        pendiente.setId(16);
+        pendiente.setEstado("PENDIENTE");
+        pendiente.setDesignacion(designacion);
+
+        when(licenciaRepository.findById(16)).thenReturn(Optional.of(pendiente));
+        when(usuarioRepository.findByUsername("admin_unidad")).thenReturn(Optional.of(adminUnidadUser));
+        when(adminUnidadRepository.findById(2)).thenReturn(Optional.of(adminUnidad));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(100))).thenReturn(List.of(foreignCargo));
+
+        assertThrows(AccessDeniedException.class, () ->
+                licenciaService.aprobarLicencia(16, "admin_unidad", null));
+        verify(licenciaRepository, never()).save(any());
+    }
+
+    @Test
+    void rechazarLicencia_WithOptionalMotivo_PreservesObservacionesAndStatusesAndNotifies() {
+        designacion.setDesignacionEstadoActual("Activo");
+        cargo.setEstado("Asignado");
+        docente.setEstado("Activo");
+
+        Licencia pendiente = new Licencia();
+        pendiente.setId(12);
+        pendiente.setEstado("PENDIENTE");
+        pendiente.setFechaInicio(LocalDate.now().plusDays(1));
+        pendiente.setFechaFinEstim(LocalDate.now().plusDays(6));
+        pendiente.setCantidadDias(5);
+        pendiente.setObservaciones("Comentario original del docente");
+        pendiente.setMotivo(motivo);
+        pendiente.setDesignacion(designacion);
+
+        RechazarLicenciaRequest req = new RechazarLicenciaRequest();
+        req.setMotivoRechazo("Falta certificado médico firmado");
+
+        when(licenciaRepository.findById(12)).thenReturn(Optional.of(pendiente));
+        when(usuarioRepository.findByUsername("admin_global")).thenReturn(Optional.of(adminGlobalUser));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(100))).thenReturn(List.of(cargo));
+        when(docenteRepository.findById(50)).thenReturn(Optional.of(docente));
+        when(licenciaRepository.save(any(Licencia.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(archivoRepository.findByTipoTramiteAndTramiteId("LICENCIA", 12)).thenReturn(List.of());
+
+        GestionLicenciaResponseDTO res = licenciaService.rechazarLicencia(12, "admin_global", req);
+
+        assertEquals(12, res.getId());
+        assertEquals("RECHAZADA", res.getEstado());
+        assertFalse(res.isEstadoAplicadoInmediatamente());
+        assertEquals("Comentario original del docente", pendiente.getObservaciones());
+        assertEquals("Falta certificado médico firmado", pendiente.getMotivoRechazo());
+        assertEquals("Activo", designacion.getDesignacionEstadoActual());
+        assertEquals("Asignado", cargo.getEstado());
+        assertEquals("Activo", docente.getEstado());
+
+        verify(designacionRepository, never()).save(any());
+        verify(cargoRepository, never()).save(any());
+        verify(docenteRepository, never()).save(any());
+        verify(tramiteService).actualizarEstado(TipoTramite.SOLICITUD_LICENCIA, 12, EstadoTramite.ANULADO);
+        verify(emailService).sendLicenciaRechazadaNotification(
+                eq("pablo.gutierrez@atlas.edu"),
+                eq("Gutierrez, Pablo"),
+                eq("Maternidad / Paternidad"),
+                eq(pendiente.getFechaInicio()),
+                eq(pendiente.getFechaFinEstim()),
+                eq("Falta certificado médico firmado"));
+    }
+
+    @Test
+    void rechazarLicencia_WithoutMotivo_SucceedsWithNullMotivoRechazo() {
+        Licencia pendiente = new Licencia();
+        pendiente.setId(14);
+        pendiente.setEstado("PENDIENTE");
+        pendiente.setFechaInicio(LocalDate.now().plusDays(1));
+        pendiente.setFechaFinEstim(LocalDate.now().plusDays(4));
+        pendiente.setCantidadDias(3);
+        pendiente.setMotivo(motivo);
+        pendiente.setDesignacion(designacion);
+
+        when(licenciaRepository.findById(14)).thenReturn(Optional.of(pendiente));
+        when(usuarioRepository.findByUsername("admin_global")).thenReturn(Optional.of(adminGlobalUser));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(100))).thenReturn(List.of(cargo));
+        when(docenteRepository.findById(50)).thenReturn(Optional.of(docente));
+        when(licenciaRepository.save(any(Licencia.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(archivoRepository.findByTipoTramiteAndTramiteId("LICENCIA", 14)).thenReturn(List.of());
+
+        GestionLicenciaResponseDTO res = licenciaService.rechazarLicencia(14, "admin_global", null);
+
+        assertEquals("RECHAZADA", res.getEstado());
+        assertNull(pendiente.getMotivoRechazo());
+        verify(emailService).sendLicenciaRechazadaNotification(
+                eq("pablo.gutierrez@atlas.edu"),
+                eq("Gutierrez, Pablo"),
+                eq("Maternidad / Paternidad"),
+                eq(pendiente.getFechaInicio()),
+                eq(pendiente.getFechaFinEstim()),
+                isNull());
     }
 }

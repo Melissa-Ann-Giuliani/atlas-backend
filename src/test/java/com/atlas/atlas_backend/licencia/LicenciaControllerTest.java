@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -259,6 +260,171 @@ public class LicenciaControllerTest {
                 "solicitud", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes(StandardCharsets.UTF_8));
 
         mockMvc.perform(multipart("/api/licencias/solicitar").file(solicitudPart))
+                .andExpect(status().isForbidden());
+    }
+
+    // --- RF-13: GET /api/licencias/solicitudes, GET /api/licencias/{id} (DOCENTE), PUT aprobar/rechazar ---
+
+    @Test
+    @WithMockUser(username = "admin", roles = {"ADMIN_GLOBAL"})
+    void getSolicitudesLicencia_AdminGlobal_Returns200() throws Exception {
+        LicenciaSolicitudListDTO item = new LicenciaSolicitudListDTO() {
+            public Integer getId() { return 10; }
+            public String getNroResolucion() { return null; }
+            public Integer getDocenteId() { return 50; }
+            public Integer getDocenteLegajo() { return 12345; }
+            public String getDocenteNombreCompleto() { return "Gutierrez, Pablo"; }
+            public String getUnidadNombre() { return "Matemática"; }
+            public Integer getMotivoId() { return 2; }
+            public String getMotivoNombre() { return "Enfermedad"; }
+            public LocalDate getFechaInicio() { return LocalDate.of(2026, 7, 1); }
+            public LocalDate getFechaFinEstim() { return LocalDate.of(2026, 7, 6); }
+            public LocalDate getFechaFin() { return null; }
+            public Integer getCantidadDias() { return 5; }
+            public String getEstado() { return "PENDIENTE"; }
+            public Boolean getTieneAdjuntos() { return true; }
+        };
+        Page<LicenciaSolicitudListDTO> page = new PageImpl<>(Objects.requireNonNull(List.of(item)));
+        when(licenciaService.getSolicitudesLicencia(eq("admin"), eq("PENDIENTE"), any(), any(), any(), any(), any(), any()))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/api/licencias/solicitudes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(10))
+                .andExpect(jsonPath("$.content[0].docenteLegajo").value(12345))
+                .andExpect(jsonPath("$.content[0].estado").value("PENDIENTE"))
+                .andExpect(jsonPath("$.content[0].tieneAdjuntos").value(true));
+    }
+
+    @Test
+    @WithMockUser(username = "docente1", roles = {"DOCENTE"})
+    void getSolicitudesLicencia_DocenteRole_Returns403() throws Exception {
+        mockMvc.perform(get("/api/licencias/solicitudes"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "auditor", roles = {"AUDITOR"})
+    void getSolicitudesLicencia_AuditorRole_Returns403() throws Exception {
+        mockMvc.perform(get("/api/licencias/solicitudes"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "docente1", roles = {"DOCENTE"})
+    void getLicenciaDetails_DocenteOwner_Returns200() throws Exception {
+        LicenciaDetailDTO dto = new LicenciaDetailDTO();
+        dto.setId(10);
+        dto.setNroResolucion("LIC-10/2026");
+        dto.setDocenteLegajo(12345);
+        dto.setEstado("APROBADA");
+
+        when(licenciaService.getLicenciaDetails(10, "docente1")).thenReturn(dto);
+
+        mockMvc.perform(get("/api/licencias/10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.docenteLegajo").value(12345))
+                .andExpect(jsonPath("$.estado").value("APROBADA"));
+    }
+
+    @Test
+    @WithMockUser(username = "otro_docente", roles = {"DOCENTE"})
+    void getLicenciaDetails_DocenteNotOwner_Returns403() throws Exception {
+        when(licenciaService.getLicenciaDetails(10, "otro_docente"))
+                .thenThrow(new AccessDeniedException("No tiene permisos"));
+
+        mockMvc.perform(get("/api/licencias/10"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = {"ADMIN_GLOBAL"})
+    void aprobarLicencia_ValidRequest_Returns200() throws Exception {
+        LicenciaDetailDTO detalle = new LicenciaDetailDTO();
+        detalle.setId(10);
+        detalle.setNroResolucion("RES-LIC-2026/01");
+        detalle.setDocenteLegajo(12345);
+        detalle.setEstado("APROBADA");
+
+        GestionLicenciaResponseDTO res = new GestionLicenciaResponseDTO();
+        res.setId(10);
+        res.setEstado("APROBADA");
+        res.setNroResolucion("RES-LIC-2026/01");
+        res.setAprobadoPorNombre("Lopez, Ana");
+        res.setEstadoAplicadoInmediatamente(true);
+        res.setDetalle(detalle);
+        res.setMensaje(LicenciaService.MENSAJE_LICENCIA_APROBADA);
+
+        when(licenciaService.aprobarLicencia(eq(10), eq("admin"), any())).thenReturn(res);
+
+        mockMvc.perform(put("/api/licencias/10/aprobar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nroResolucion\":\"RES-LIC-2026/01\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("APROBADA"))
+                .andExpect(jsonPath("$.nroResolucion").value("RES-LIC-2026/01"))
+                .andExpect(jsonPath("$.estadoAplicadoInmediatamente").value(true))
+                .andExpect(jsonPath("$.detalle.docenteLegajo").value(12345));
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = {"ADMIN_GLOBAL"})
+    void aprobarLicencia_ResolutionTooLong_Returns400() throws Exception {
+        mockMvc.perform(put("/api/licencias/10/aprobar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nroResolucion\":\"123456789012345678901\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = {"ADMIN_GLOBAL"})
+    void aprobarLicencia_OverlapConflict_Returns409() throws Exception {
+        when(licenciaService.aprobarLicencia(eq(13), eq("admin"), any()))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Superposición de licencia."));
+
+        mockMvc.perform(put("/api/licencias/13/aprobar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Superposición de licencia."));
+    }
+
+    @Test
+    @WithMockUser(username = "docente1", roles = {"DOCENTE"})
+    void aprobarLicencia_DocenteRole_Returns403() throws Exception {
+        mockMvc.perform(put("/api/licencias/10/aprobar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = {"ADMIN_GLOBAL"})
+    void rechazarLicencia_ValidRequest_Returns200() throws Exception {
+        GestionLicenciaResponseDTO res = new GestionLicenciaResponseDTO();
+        res.setId(12);
+        res.setEstado("RECHAZADA");
+        res.setMensaje(LicenciaService.MENSAJE_LICENCIA_RECHAZADA);
+
+        when(licenciaService.rechazarLicencia(eq(12), eq("admin"), any())).thenReturn(res);
+
+        mockMvc.perform(put("/api/licencias/12/rechazar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"motivoRechazo\":\"Falta firma\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("RECHAZADA"))
+                .andExpect(jsonPath("$.mensaje").value(LicenciaService.MENSAJE_LICENCIA_RECHAZADA));
+    }
+
+    @Test
+    @WithMockUser(username = "auditor", roles = {"AUDITOR"})
+    void rechazarLicencia_AuditorRole_Returns403() throws Exception {
+        mockMvc.perform(put("/api/licencias/12/rechazar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
                 .andExpect(status().isForbidden());
     }
 }

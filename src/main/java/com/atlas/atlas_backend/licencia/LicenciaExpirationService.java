@@ -60,6 +60,12 @@ public class LicenciaExpirationService {
         if (licencia == null || today == null) {
             return false;
         }
+        if (licencia.getEstado() != null
+                && (licencia.getEstado().equalsIgnoreCase("PENDIENTE")
+                || licencia.getEstado().equalsIgnoreCase("RECHAZADA")
+                || licencia.getEstado().equalsIgnoreCase("FINALIZADA"))) {
+            return false;
+        }
         Designacion des = licencia.getDesignacion();
         if (des == null || des.getDesignacionEstadoActual() == null
                 || !des.getDesignacionEstadoActual().equalsIgnoreCase("Licencia")) {
@@ -74,6 +80,11 @@ public class LicenciaExpirationService {
 
     public static boolean isLicenciaVencida(Licencia licencia, LocalDate today) {
         if (licencia == null || today == null) {
+            return false;
+        }
+        if (licencia.getEstado() != null
+                && (licencia.getEstado().equalsIgnoreCase("PENDIENTE")
+                || licencia.getEstado().equalsIgnoreCase("RECHAZADA"))) {
             return false;
         }
         LocalDate effectiveEnd = resolveEffectiveEndDate(licencia);
@@ -93,16 +104,76 @@ public class LicenciaExpirationService {
         if (!syncOnStartup) {
             return;
         }
-        int updated = sincronizarLicenciasVencidas();
-        if (updated > 0) {
-            log.info("Startup licencia sync transitioned {} expired designacion(es)/docente(s) back to Activo", updated);
+        LocalDate today = LocalDate.now();
+        int expired = sincronizarLicenciasVencidas(today);
+        if (expired > 0) {
+            log.info("Startup licencia sync transitioned {} expired designacion(es)/docente(s) back to Activo", expired);
+        }
+        int activated = activarLicenciasProgramadas(today);
+        if (activated > 0) {
+            log.info("Startup licencia sync activated {} scheduled approved licencia(s)", activated);
         }
     }
 
     @Scheduled(cron = "${atlas.licencias.expiration-cron:0 5 0 * * *}")
     @Transactional
     public int sincronizarLicenciasVencidas() {
-        return sincronizarLicenciasVencidas(LocalDate.now());
+        LocalDate today = LocalDate.now();
+        int expired = sincronizarLicenciasVencidas(today);
+        int activated = activarLicenciasProgramadas(today);
+        return expired + activated;
+    }
+
+    @Transactional
+    public int activarLicenciasProgramadas(LocalDate today) {
+        if (today == null) {
+            return 0;
+        }
+        List<Licencia> programadas = licenciaRepository.findScheduledApprovedToActivate(today);
+        if (programadas == null || programadas.isEmpty()) {
+            return 0;
+        }
+
+        int activatedCount = 0;
+        Set<Integer> processedDesigIds = new HashSet<>();
+
+        for (Licencia licencia : programadas) {
+            Designacion des = licencia != null ? licencia.getDesignacion() : null;
+            if (des == null || des.getDesignacionId() == null) {
+                continue;
+            }
+            if (!processedDesigIds.add(des.getDesignacionId())) {
+                continue;
+            }
+            if (des.getDesignacionEstadoActual() == null
+                    || !des.getDesignacionEstadoActual().equalsIgnoreCase("Activo")) {
+                continue;
+            }
+
+            des.setDesignacionEstadoActual("Licencia");
+            designacionRepository.save(des);
+
+            List<Cargo> cargos = cargoRepository.findByDesignacionDesignacionIdIn(List.of(des.getDesignacionId()));
+            for (Cargo cargo : cargos) {
+                if (cargo.getEstado() != null && cargo.getEstado().equalsIgnoreCase("Asignado")) {
+                    cargo.setEstado("Licencia");
+                    cargoRepository.save(cargo);
+                }
+            }
+
+            if (des.getUsuarioId() != null) {
+                Docente docente = docenteRepository.findById(des.getUsuarioId()).orElse(null);
+                if (docente != null && docente.getEstado() != null
+                        && docente.getEstado().equalsIgnoreCase("Activo")) {
+                    docente.setEstado("Licencia");
+                    docenteRepository.save(docente);
+                }
+            }
+
+            activatedCount++;
+        }
+
+        return activatedCount;
     }
 
     @Transactional
@@ -142,9 +213,13 @@ public class LicenciaExpirationService {
                 if (des.getUsuarioId() != null) {
                     affectedDocenteIds.add(des.getUsuarioId());
                 }
-                if (tramiteService != null) {
-                    for (Licencia l : licencias) {
-                        if (isLicenciaVencida(l, today) && l.getId() != null) {
+                for (Licencia l : licencias) {
+                    if (isLicenciaVencida(l, today)) {
+                        if (l.getEstado() == null || l.getEstado().equalsIgnoreCase("APROBADA")) {
+                            l.setEstado("FINALIZADA");
+                            licenciaRepository.save(l);
+                        }
+                        if (tramiteService != null && l.getId() != null) {
                             tramiteService.actualizarEstado(
                                     TipoTramite.LICENCIA, l.getId(), EstadoTramite.FINALIZADO);
                         }

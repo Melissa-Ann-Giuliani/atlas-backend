@@ -104,8 +104,33 @@ public class LicenciaController {
         }
     }
 
+    @GetMapping("/solicitudes")
+    @PreAuthorize("hasRole('ADMIN_GLOBAL') or hasRole('ADMIN_UNIDAD') or hasRole('ADMIN_DE_UNIDAD')")
+    public ResponseEntity<Page<LicenciaSolicitudListDTO>> getSolicitudesLicencia(
+            @RequestParam(defaultValue = "PENDIENTE") String estado,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Integer motivoId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaDesde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaHasta,
+            @RequestParam(required = false) Integer unidadId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            Authentication authentication) {
+        try {
+            Pageable pageable = PageRequest.of(page, size);
+            Page<LicenciaSolicitudListDTO> result = licenciaService.getSolicitudesLicencia(
+                    authentication.getName(), estado, search, motivoId, fechaDesde, fechaHasta, unidadId, pageable);
+            return ResponseEntity.ok(result);
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.internalServerError().header("X-Error-Message", e.getMessage()).build();
+        }
+    }
+
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN_GLOBAL') or hasRole('AUDITOR') or hasRole('ADMIN_UNIDAD') or hasRole('ADMIN_DE_UNIDAD')")
+    @PreAuthorize("hasRole('ADMIN_GLOBAL') or hasRole('AUDITOR') or hasRole('ADMIN_UNIDAD') or hasRole('ADMIN_DE_UNIDAD') or hasRole('DOCENTE')")
     public ResponseEntity<LicenciaDetailDTO> getLicenciaDetails(
             @PathVariable @NonNull Integer id,
             Authentication authentication) {
@@ -149,6 +174,66 @@ public class LicenciaController {
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(new ErrorResponse("Error interno al procesar la solicitud de licencia."));
+        }
+    }
+
+    @PutMapping("/{id}/aprobar")
+    @PreAuthorize("hasRole('ADMIN_GLOBAL') or hasRole('ADMIN_UNIDAD') or hasRole('ADMIN_DE_UNIDAD')")
+    public ResponseEntity<?> aprobarLicencia(
+            @PathVariable @NonNull Integer id,
+            @RequestBody(required = false) @Valid AprobarLicenciaRequest request,
+            Authentication authentication) {
+        try {
+            GestionLicenciaResponseDTO response = licenciaService.aprobarLicencia(
+                    id, authentication.getName(), request);
+            return ResponseEntity.ok(response);
+        } catch (ResponseStatusException e) {
+            String reason = e.getReason() != null ? e.getReason() : e.getMessage();
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(new ErrorResponse(reason));
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(new ErrorResponse(e.getMessage()));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(new ErrorResponse(e.getMessage()));
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(new ErrorResponse("Error interno al aprobar la solicitud de licencia."));
+        }
+    }
+
+    @PutMapping("/{id}/rechazar")
+    @PreAuthorize("hasRole('ADMIN_GLOBAL') or hasRole('ADMIN_UNIDAD') or hasRole('ADMIN_DE_UNIDAD')")
+    public ResponseEntity<?> rechazarLicencia(
+            @PathVariable @NonNull Integer id,
+            @RequestBody(required = false) @Valid RechazarLicenciaRequest request,
+            Authentication authentication) {
+        try {
+            GestionLicenciaResponseDTO response = licenciaService.rechazarLicencia(
+                    id, authentication.getName(), request);
+            return ResponseEntity.ok(response);
+        } catch (ResponseStatusException e) {
+            String reason = e.getReason() != null ? e.getReason() : e.getMessage();
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(new ErrorResponse(reason));
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(new ErrorResponse(e.getMessage()));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(new ErrorResponse(e.getMessage()));
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(new ErrorResponse("Error interno al rechazar la solicitud de licencia."));
         }
     }
 

@@ -33,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -47,8 +48,17 @@ public class LicenciaService {
 
     public static final String MENSAJE_SOLICITUD_ENVIADA =
             "La solicitud ha sido enviada a administración, y será notificado ante su aprobación o rechazo.";
+    public static final String MENSAJE_LICENCIA_APROBADA =
+            "La solicitud de licencia fue aprobada correctamente.";
+    public static final String MENSAJE_LICENCIA_RECHAZADA =
+            "La solicitud de licencia fue rechazada.";
 
     private static final String ESTADO_PENDIENTE = "PENDIENTE";
+    private static final String ESTADO_APROBADA = "APROBADA";
+    private static final String ESTADO_RECHAZADA = "RECHAZADA";
+    private static final String ESTADO_FINALIZADA = "FINALIZADA";
+    private static final int MAX_NRO_RESOLUCION_LENGTH = 20;
+    private static final int MAX_MOTIVO_RECHAZO_LENGTH = 500;
     private static final long MAX_FILE_SIZE_BYTES = 10L * 1024L * 1024L;
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
             "application/pdf",
@@ -137,6 +147,38 @@ public class LicenciaService {
     }
 
     @Transactional(readOnly = true)
+    public Page<LicenciaSolicitudListDTO> getSolicitudesLicencia(
+            String username,
+            String estado,
+            String searchTerm,
+            Integer motivoId,
+            LocalDate fechaDesde,
+            LocalDate fechaHasta,
+            Integer unidadIdParam,
+            Pageable pageable) throws Exception {
+
+        Usuario usuario = usuarioRepository.findByUsername(username)
+                .orElseThrow(() -> new NoSuchElementException("Usuario no encontrado"));
+
+        Integer effectiveUnidadId;
+        if (isAdminUnidadRole(usuario)) {
+            effectiveUnidadId = resolveAdminUnidadId(usuario);
+        } else {
+            effectiveUnidadId = unidadIdParam;
+        }
+
+        String effectiveEstado = ESTADO_PENDIENTE;
+        if (estado != null && !estado.isBlank()) {
+            String normalized = estado.trim().toUpperCase(Locale.ROOT);
+            effectiveEstado = "TODAS".equals(normalized) ? null : normalized;
+        }
+
+        String safeSearch = (searchTerm != null && !searchTerm.isBlank()) ? searchTerm.trim() : null;
+        return repository.findSolicitudesLicencia(
+                effectiveUnidadId, effectiveEstado, safeSearch, motivoId, fechaDesde, fechaHasta, pageable);
+    }
+
+    @Transactional(readOnly = true)
     public LicenciaDetailDTO getLicenciaDetails(Integer id, String username) throws Exception {
         if (id == null) {
             throw new IllegalArgumentException("ID de licencia nulo");
@@ -156,28 +198,256 @@ public class LicenciaService {
                 ? cargoRepository.findByDesignacionDesignacionIdIn(List.of(designacionId))
                 : new ArrayList<>();
 
-        String rolNombre = usuario.getRol().getNombre();
-        if (rolNombre.equalsIgnoreCase("Admin de unidad") ||
-                rolNombre.equalsIgnoreCase("Administrador de Unidad") ||
-                rolNombre.equalsIgnoreCase("ADMIN_UNIDAD")) {
-
-            Integer adminUnidadId = null;
-            if (usuario.getId() != null) {
-                Optional<AdminUnidad> adminUnidadOpt = adminUnidadRepository.findById(usuario.getId().intValue());
-                if (adminUnidadOpt.isPresent() && adminUnidadOpt.get().getUnidad() != null) {
-                    adminUnidadId = adminUnidadOpt.get().getUnidad().getUnidadId();
-                }
-            }
-
-            final Integer targetUnidadId = adminUnidadId;
-            boolean perteneceAUnidad = cargos.stream().anyMatch(c ->
-                    c.getUnidad() != null && c.getUnidad().getUnidadId().equals(targetUnidadId));
-
-            if (!perteneceAUnidad) {
+        if (isAdminUnidadRole(usuario)) {
+            verifyUnitScopeForAdminUnidad(usuario, cargos);
+        } else if (isDocenteRole(usuario)) {
+            Integer ownerId = (licencia.getDesignacion() != null)
+                    ? licencia.getDesignacion().getUsuarioId()
+                    : null;
+            if (ownerId == null || !ownerId.equals(usuario.getId())) {
                 throw new AccessDeniedException("No tiene permisos para ver esta licencia");
             }
         }
 
+        Docente docente = null;
+        if (licencia.getDesignacion() != null && licencia.getDesignacion().getUsuarioId() != null) {
+            docente = docenteRepository.findById(licencia.getDesignacion().getUsuarioId()).orElse(null);
+        }
+
+        return buildLicenciaDetailDTO(licencia, cargos, docente);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public GestionLicenciaResponseDTO aprobarLicencia(
+            Integer id,
+            String username,
+            AprobarLicenciaRequest request) {
+        if (id == null) {
+            throw new IllegalArgumentException("ID de licencia nulo.");
+        }
+
+        Licencia licencia = repository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Licencia no encontrada con ID: " + id));
+
+        Usuario admin = usuarioRepository.findByUsername(username)
+                .orElseThrow(() -> new NoSuchElementException("Usuario no encontrado"));
+
+        Designacion designacion = licencia.getDesignacion();
+        Integer designacionId = (designacion != null) ? designacion.getDesignacionId() : null;
+        List<Cargo> cargos = (designacionId != null)
+                ? cargoRepository.findByDesignacionDesignacionIdIn(List.of(designacionId))
+                : new ArrayList<>();
+
+        if (isAdminUnidadRole(admin)) {
+            verifyUnitScopeForAdminUnidad(admin, cargos);
+        }
+
+        if (licencia.getEstado() == null || !ESTADO_PENDIENTE.equalsIgnoreCase(licencia.getEstado())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Solo se pueden aprobar solicitudes de licencia en estado PENDIENTE.");
+        }
+
+        if (designacion == null || designacion.getDesignacionEstadoActual() == null
+                || !designacion.getDesignacionEstadoActual().equalsIgnoreCase("Activo")) {
+            throw new IllegalArgumentException(
+                    "La designación asociada debe encontrarse en estado Activo para aprobar la licencia.");
+        }
+
+        if (cargos.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "La designación asociada debe contar con al menos un cargo vigente.");
+        }
+
+        Integer docenteId = designacion.getUsuarioId();
+        Docente docente = (docenteId != null) ? docenteRepository.findById(docenteId).orElse(null) : null;
+        if (docente == null) {
+            throw new IllegalArgumentException("El docente solicitante no se encuentra registrado.");
+        }
+
+        MotivoLicencia motivo = licencia.getMotivo();
+        if (motivo == null || motivo.getId() == null || !motivoLicenciaRepository.existsById(motivo.getId())) {
+            throw new IllegalArgumentException(
+                    "El motivo de licencia no corresponde a un motivo válido parametrizado en el sistema.");
+        }
+
+        LocalDate fechaInicio = licencia.getFechaInicio();
+        LocalDate fechaFinEfectiva = LicenciaExpirationService.resolveEffectiveEndDate(licencia);
+        if (fechaFinEfectiva == null && fechaInicio != null && licencia.getCantidadDias() != null) {
+            fechaFinEfectiva = fechaInicio.plusDays(licencia.getCantidadDias());
+        }
+        if (fechaInicio == null || fechaFinEfectiva == null) {
+            throw new IllegalArgumentException("Las fechas de la solicitud de licencia son inválidas.");
+        }
+
+        if (repository.existsOverlappingApprovedByDesignacion(
+                designacionId, licencia.getId(), fechaInicio, fechaFinEfectiva)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Ya existe otra licencia aprobada superpuesta para la misma designación en el período solicitado.");
+        }
+
+        String nroResolucion;
+        String rawNro = (request != null) ? request.getNroResolucion() : null;
+        if (rawNro != null && !rawNro.isBlank()) {
+            nroResolucion = rawNro.trim();
+            if (nroResolucion.length() > MAX_NRO_RESOLUCION_LENGTH) {
+                throw new IllegalArgumentException(
+                        "El número de resolución no puede superar los " + MAX_NRO_RESOLUCION_LENGTH + " caracteres.");
+            }
+        } else {
+            nroResolucion = generarNroResolucion(licencia.getId(), LocalDate.now().getYear());
+        }
+
+        licencia.setNroResolucion(nroResolucion);
+        licencia.setEstado(ESTADO_APROBADA);
+        Licencia savedLicencia = repository.save(licencia);
+
+        LocalDate today = LocalDate.now();
+        boolean estadoAplicadoInmediatamente = !fechaInicio.isAfter(today);
+        if (estadoAplicadoInmediatamente) {
+            designacion.setDesignacionEstadoActual("Licencia");
+            designacionRepository.save(designacion);
+
+            for (Cargo cargo : cargos) {
+                cargo.setEstado("Licencia");
+                cargoRepository.save(cargo);
+            }
+
+            docente.setEstado("Licencia");
+            docenteRepository.save(docente);
+        }
+
+        Unidad unidad = cargos.stream()
+                .map(c -> c != null ? c.getUnidad() : null)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+
+        if (tramiteService != null) {
+            tramiteService.actualizarEstado(
+                    TipoTramite.SOLICITUD_LICENCIA, savedLicencia.getId(), EstadoTramite.FINALIZADO);
+
+            String descripcion = "Licencia aprobada por " + motivo.getNombre()
+                    + " (" + savedLicencia.getCantidadDias() + " días, desde "
+                    + fechaInicio + " hasta " + fechaFinEfectiva + ")";
+            tramiteService.registrarTramite(
+                    TipoTramite.LICENCIA,
+                    EstadoTramite.VIGENTE,
+                    docente,
+                    unidad,
+                    admin,
+                    savedLicencia.getId(),
+                    nroResolucion,
+                    descripcion);
+        }
+
+        if (emailService != null) {
+            String docenteEmail = resolveDocenteEmail(docente);
+            if (docenteEmail != null) {
+                emailService.sendLicenciaAprobadaNotification(
+                        docenteEmail,
+                        formatNombreCompleto(docente.getApellido(), docente.getNombre()),
+                        nroResolucion,
+                        motivo.getNombre(),
+                        fechaInicio,
+                        fechaFinEfectiva,
+                        estadoAplicadoInmediatamente);
+            }
+        }
+
+        GestionLicenciaResponseDTO response = new GestionLicenciaResponseDTO();
+        response.setId(savedLicencia.getId());
+        response.setEstado(savedLicencia.getEstado());
+        response.setNroResolucion(savedLicencia.getNroResolucion());
+        response.setAprobadoPorNombre(resolveUsuarioNombreCompleto(admin));
+        response.setFechaEmision(LocalDateTime.now());
+        response.setEstadoAplicadoInmediatamente(estadoAplicadoInmediatamente);
+        response.setDetalle(buildLicenciaDetailDTO(savedLicencia, cargos, docente));
+        response.setMensaje(MENSAJE_LICENCIA_APROBADA);
+        return response;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public GestionLicenciaResponseDTO rechazarLicencia(
+            Integer id,
+            String username,
+            RechazarLicenciaRequest request) {
+        if (id == null) {
+            throw new IllegalArgumentException("ID de licencia nulo.");
+        }
+
+        Licencia licencia = repository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Licencia no encontrada con ID: " + id));
+
+        Usuario admin = usuarioRepository.findByUsername(username)
+                .orElseThrow(() -> new NoSuchElementException("Usuario no encontrado"));
+
+        Designacion designacion = licencia.getDesignacion();
+        Integer designacionId = (designacion != null) ? designacion.getDesignacionId() : null;
+        List<Cargo> cargos = (designacionId != null)
+                ? cargoRepository.findByDesignacionDesignacionIdIn(List.of(designacionId))
+                : new ArrayList<>();
+
+        if (isAdminUnidadRole(admin)) {
+            verifyUnitScopeForAdminUnidad(admin, cargos);
+        }
+
+        if (licencia.getEstado() == null || !ESTADO_PENDIENTE.equalsIgnoreCase(licencia.getEstado())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Solo se pueden rechazar solicitudes de licencia en estado PENDIENTE.");
+        }
+
+        String rawMotivo = (request != null) ? request.getMotivoRechazo() : null;
+        String cleanMotivo = (rawMotivo != null && !rawMotivo.isBlank()) ? rawMotivo.trim() : null;
+        if (cleanMotivo != null && cleanMotivo.length() > MAX_MOTIVO_RECHAZO_LENGTH) {
+            throw new IllegalArgumentException(
+                    "El motivo de rechazo no puede superar los " + MAX_MOTIVO_RECHAZO_LENGTH + " caracteres.");
+        }
+
+        licencia.setEstado(ESTADO_RECHAZADA);
+        licencia.setMotivoRechazo(cleanMotivo);
+        Licencia savedLicencia = repository.save(licencia);
+
+        if (tramiteService != null) {
+            tramiteService.actualizarEstado(
+                    TipoTramite.SOLICITUD_LICENCIA, savedLicencia.getId(), EstadoTramite.ANULADO);
+        }
+
+        Docente docente = null;
+        if (designacion != null && designacion.getUsuarioId() != null) {
+            docente = docenteRepository.findById(designacion.getUsuarioId()).orElse(null);
+        }
+
+        if (emailService != null && docente != null) {
+            String docenteEmail = resolveDocenteEmail(docente);
+            if (docenteEmail != null) {
+                String motivoNombre = savedLicencia.getMotivo() != null ? savedLicencia.getMotivo().getNombre() : null;
+                LocalDate fechaFinEfectiva = LicenciaExpirationService.resolveEffectiveEndDate(savedLicencia);
+                emailService.sendLicenciaRechazadaNotification(
+                        docenteEmail,
+                        formatNombreCompleto(docente.getApellido(), docente.getNombre()),
+                        motivoNombre,
+                        savedLicencia.getFechaInicio(),
+                        fechaFinEfectiva,
+                        cleanMotivo);
+            }
+        }
+
+        GestionLicenciaResponseDTO response = new GestionLicenciaResponseDTO();
+        response.setId(savedLicencia.getId());
+        response.setEstado(savedLicencia.getEstado());
+        response.setNroResolucion(savedLicencia.getNroResolucion());
+        response.setAprobadoPorNombre(resolveUsuarioNombreCompleto(admin));
+        response.setFechaEmision(LocalDateTime.now());
+        response.setEstadoAplicadoInmediatamente(false);
+        response.setDetalle(buildLicenciaDetailDTO(savedLicencia, cargos, docente));
+        response.setMensaje(MENSAJE_LICENCIA_RECHAZADA);
+        return response;
+    }
+
+    private LicenciaDetailDTO buildLicenciaDetailDTO(Licencia licencia, List<Cargo> cargos, Docente docente) {
         LicenciaDetailDTO dto = new LicenciaDetailDTO();
 
         // Licencia Data
@@ -187,7 +457,9 @@ public class LicenciaService {
         dto.setFechaFin(licencia.getFechaFin());
         dto.setFechaFinEstim(licencia.getFechaFinEstim());
         dto.setCantidadDias(licencia.getCantidadDias());
-        dto.setEstado(LicenciaExpirationService.isLicenciaActiva(licencia, LocalDate.now()) ? "Activa" : "Finalizada");
+        dto.setObservaciones(licencia.getObservaciones());
+        dto.setMotivoRechazo(licencia.getMotivoRechazo());
+        dto.setEstado(resolveLicenciaEstado(licencia));
 
         // Motivo Data
         if (licencia.getMotivo() != null) {
@@ -203,23 +475,17 @@ public class LicenciaService {
             dto.setDesignacionFechaInicio(licencia.getDesignacion().getDesignacionFechaInicio());
             dto.setDesignacionFechaFin(licencia.getDesignacion().getDesignacionFechaFin());
             dto.setDesignacionEstado(licencia.getDesignacion().getDesignacionEstadoActual());
+            dto.setDocenteId(licencia.getDesignacion().getUsuarioId());
+        }
 
-            // Docente Data
-            Integer docenteUsuarioId = licencia.getDesignacion().getUsuarioId();
-            dto.setDocenteId(docenteUsuarioId);
-            if (docenteUsuarioId != null) {
-                Optional<Docente> docenteOpt = docenteRepository.findById(docenteUsuarioId);
-                if (docenteOpt.isPresent()) {
-                    Docente docente = docenteOpt.get();
-                    dto.setDocenteNombreCompleto(docente.getApellido() + ", " + docente.getNombre());
-                    dto.setDocenteDni(docente.getDni());
-                    dto.setDocenteCuil(docente.getCuil());
-                    dto.setDocenteEmail(docente.getEmailInstitucional() != null
-                            ? docente.getEmailInstitucional()
-                            : docente.getCorreo());
-                    dto.setDocenteTelefonos(docente.getTelefonos());
-                }
-            }
+        // Docente Data
+        if (docente != null) {
+            dto.setDocenteLegajo(docente.getLegajo());
+            dto.setDocenteNombreCompleto(formatNombreCompleto(docente.getApellido(), docente.getNombre()));
+            dto.setDocenteDni(docente.getDni());
+            dto.setDocenteCuil(docente.getCuil());
+            dto.setDocenteEmail(resolveDocenteEmail(docente));
+            dto.setDocenteTelefonos(docente.getTelefonos());
         }
 
         // Cargos Data
@@ -266,19 +532,115 @@ public class LicenciaService {
         // Archivos Adjuntos
         List<Archivo> archivos = archivoRepository.findByTipoTramiteAndTramiteId("LICENCIA", licencia.getId());
         List<LicenciaDetailDTO.ArchivoAdjuntoData> archivosData = new ArrayList<>();
-        for (Archivo a : archivos) {
-            LicenciaDetailDTO.ArchivoAdjuntoData ad = new LicenciaDetailDTO.ArchivoAdjuntoData();
-            ad.setId(a.getArchivoId());
-            ad.setNombreOriginal(a.getNombreOriginal());
-            ad.setNombreEncriptado(a.getNombreEncriptado());
-            ad.setFechaSubida(a.getFechaSubida());
-            ad.setTamano(a.getTamano());
-            ad.setTipoContenido(a.getTipoContenido());
-            archivosData.add(ad);
+        if (archivos != null) {
+            for (Archivo a : archivos) {
+                LicenciaDetailDTO.ArchivoAdjuntoData ad = new LicenciaDetailDTO.ArchivoAdjuntoData();
+                ad.setId(a.getArchivoId());
+                ad.setNombreOriginal(a.getNombreOriginal());
+                ad.setNombreEncriptado(a.getNombreEncriptado());
+                ad.setFechaSubida(a.getFechaSubida());
+                ad.setTamano(a.getTamano());
+                ad.setTipoContenido(a.getTipoContenido());
+                archivosData.add(ad);
+            }
         }
         dto.setDocumentacionAdjunta(archivosData);
 
         return dto;
+    }
+
+    private String resolveLicenciaEstado(Licencia licencia) {
+        if (licencia.getEstado() != null && !licencia.getEstado().isBlank()) {
+            return licencia.getEstado().trim().toUpperCase(Locale.ROOT);
+        }
+        return LicenciaExpirationService.isLicenciaActiva(licencia, LocalDate.now())
+                ? ESTADO_APROBADA
+                : ESTADO_FINALIZADA;
+    }
+
+    private boolean isAdminUnidadRole(Usuario usuario) {
+        if (usuario == null || usuario.getRol() == null || usuario.getRol().getNombre() == null) {
+            return false;
+        }
+        String rolNombre = usuario.getRol().getNombre();
+        return rolNombre.equalsIgnoreCase("Admin de unidad")
+                || rolNombre.equalsIgnoreCase("Administrador de Unidad")
+                || rolNombre.equalsIgnoreCase("ADMIN_UNIDAD")
+                || rolNombre.equalsIgnoreCase("ADMIN_DE_UNIDAD")
+                || rolNombre.equalsIgnoreCase("ADMINISTRADOR_DE_UNIDAD");
+    }
+
+    private boolean isDocenteRole(Usuario usuario) {
+        if (usuario == null || usuario.getRol() == null || usuario.getRol().getNombre() == null) {
+            return false;
+        }
+        return usuario.getRol().getNombre().equalsIgnoreCase("Docente");
+    }
+
+    private Integer resolveAdminUnidadId(Usuario usuario) {
+        if (usuario.getId() != null) {
+            Optional<AdminUnidad> adminUnidadOpt = adminUnidadRepository.findById(usuario.getId().intValue());
+            if (adminUnidadOpt.isPresent() && adminUnidadOpt.get().getUnidad() != null) {
+                return adminUnidadOpt.get().getUnidad().getUnidadId();
+            }
+        }
+        throw new AccessDeniedException("La Unidad del Administrador no fue encontrada");
+    }
+
+    private void verifyUnitScopeForAdminUnidad(Usuario usuario, List<Cargo> cargos) {
+        Integer adminUnidadId = null;
+        if (usuario.getId() != null) {
+            Optional<AdminUnidad> adminUnidadOpt = adminUnidadRepository.findById(usuario.getId().intValue());
+            if (adminUnidadOpt.isPresent() && adminUnidadOpt.get().getUnidad() != null) {
+                adminUnidadId = adminUnidadOpt.get().getUnidad().getUnidadId();
+            }
+        }
+        final Integer targetUnidadId = adminUnidadId;
+        boolean perteneceAUnidad = targetUnidadId != null && cargos.stream().anyMatch(c ->
+                c.getUnidad() != null && targetUnidadId.equals(c.getUnidad().getUnidadId()));
+        if (!perteneceAUnidad) {
+            throw new AccessDeniedException("No tiene permisos para acceder o gestionar esta licencia");
+        }
+    }
+
+    private String generarNroResolucion(Integer licenciaId, int year) {
+        String code = "LIC-" + licenciaId + "/" + year;
+        return code.length() <= MAX_NRO_RESOLUCION_LENGTH
+                ? code
+                : code.substring(0, MAX_NRO_RESOLUCION_LENGTH);
+    }
+
+    private String resolveDocenteEmail(Docente docente) {
+        if (docente == null) {
+            return null;
+        }
+        if (docente.getEmailInstitucional() != null && !docente.getEmailInstitucional().isBlank()) {
+            return docente.getEmailInstitucional().trim();
+        }
+        if (docente.getCorreo() != null && !docente.getCorreo().isBlank()) {
+            return docente.getCorreo().trim();
+        }
+        return null;
+    }
+
+    private String resolveUsuarioNombreCompleto(Usuario usuario) {
+        if (usuario == null) {
+            return null;
+        }
+        String formatted = formatNombreCompleto(usuario.getApellido(), usuario.getNombre());
+        return formatted != null ? formatted : usuario.getUsername();
+    }
+
+    private String formatNombreCompleto(String apellido, String nombre) {
+        String a = apellido != null ? apellido.trim() : "";
+        String n = nombre != null ? nombre.trim() : "";
+        if (!a.isEmpty() && !n.isEmpty()) {
+            return a + ", " + n;
+        }
+        if (!a.isEmpty()) {
+            return a;
+        }
+        return !n.isEmpty() ? n : null;
     }
 
     @Transactional(rollbackFor = Exception.class)
