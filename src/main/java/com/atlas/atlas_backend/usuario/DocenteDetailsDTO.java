@@ -37,6 +37,7 @@ public class DocenteDetailsDTO {
 
     @Data
     public static class DesignacionData {
+        private Integer designacionId;
         private Integer legajo;
         private String nroResolucion;
         private LocalDate fechaInicio;

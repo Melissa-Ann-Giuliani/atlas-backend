@@ -153,7 +153,7 @@ public class LicenciaControllerTest {
         res.setDesignacionId(10);
         res.setMotivoNombre("Enfermedad");
         res.setFechaInicio(LocalDate.of(2026, 7, 1));
-        res.setFechaFinEstim(LocalDate.of(2026, 7, 5));
+        res.setFechaFinEstim(LocalDate.of(2026, 7, 6));
         res.setCantidadDias(5);
         res.setObservaciones("Certificado médico adjunto");
         res.setMensaje(LicenciaService.MENSAJE_SOLICITUD_ENVIADA);

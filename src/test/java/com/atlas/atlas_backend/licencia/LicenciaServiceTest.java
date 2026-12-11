@@ -322,7 +322,7 @@ public class LicenciaServiceTest {
         assertEquals(101, res.getDesignacionId());
         assertEquals("Enfermedad", res.getMotivoNombre());
         assertEquals(LocalDate.of(2026, 7, 1), res.getFechaInicio());
-        assertEquals(LocalDate.of(2026, 7, 5), res.getFechaFinEstim());
+        assertEquals(LocalDate.of(2026, 7, 6), res.getFechaFinEstim());
         assertEquals(5, res.getCantidadDias());
         assertEquals("Reposo médico indicado.", res.getObservaciones());
         assertTrue(res.getArchivos().isEmpty());
@@ -350,7 +350,7 @@ public class LicenciaServiceTest {
                 eq("Gutierrez, Pablo"),
                 eq("Enfermedad"),
                 eq(LocalDate.of(2026, 7, 1)),
-                eq(LocalDate.of(2026, 7, 5)),
+                eq(LocalDate.of(2026, 7, 6)),
                 eq(5),
                 eq("Departamento de Matemática"));
         verify(adminGlobalRepository, never()).findByActivoTrue();
@@ -418,7 +418,7 @@ public class LicenciaServiceTest {
         SolicitarLicenciaResponseDTO res = licenciaService.solicitarLicencia("pgutierrez", req, List.of(pdf1, pdf2));
 
         assertEquals(88, res.getId());
-        assertEquals(LocalDate.of(2026, 8, 10), res.getFechaFinEstim());
+        assertEquals(LocalDate.of(2026, 8, 11), res.getFechaFinEstim());
         assertEquals(2, res.getArchivos().size());
         assertEquals("cert1.pdf", res.getArchivos().get(0).getNombreOriginal());
         assertEquals("cert2.pdf", res.getArchivos().get(1).getNombreOriginal());
@@ -428,7 +428,7 @@ public class LicenciaServiceTest {
                 eq("Gutierrez, Pablo"),
                 eq("Estudio"),
                 eq(LocalDate.of(2026, 8, 10)),
-                eq(LocalDate.of(2026, 8, 10)),
+                eq(LocalDate.of(2026, 8, 11)),
                 eq(1),
                 isNull());
     }

@@ -355,7 +355,7 @@ public class LicenciaService {
 
         validarArchivosAdjuntos(archivos);
 
-        LocalDate fechaFinEstim = request.getFechaInicio().plusDays(request.getCantidadDias() - 1L);
+        LocalDate fechaFinEstim = request.getFechaInicio().plusDays(request.getCantidadDias());
 
         Licencia licencia = new Licencia();
         licencia.setNroResolucion(null);

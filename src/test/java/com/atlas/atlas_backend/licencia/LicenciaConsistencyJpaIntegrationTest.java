@@ -261,7 +261,7 @@ class LicenciaConsistencyJpaIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.estado").value("PENDIENTE"))
                 .andExpect(jsonPath("$.designacionId").value(activeDocDesigId))
-                .andExpect(jsonPath("$.fechaFinEstim").value(today.plusDays(6).toString()))
+                .andExpect(jsonPath("$.fechaFinEstim").value(today.plusDays(7).toString()))
                 .andExpect(jsonPath("$.mensaje").value(LicenciaService.MENSAJE_SOLICITUD_ENVIADA));
 
         // Docente now has a PENDIENTE leave -> blocked from requesting another one (409)
