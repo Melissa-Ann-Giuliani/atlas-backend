@@ -17,6 +17,23 @@ public interface LicenciaRepository extends JpaRepository<Licencia, Integer> {
     List<Licencia> findByDesignacionDesignacionIdIn(List<Integer> designacionIds);
 
     @Query("""
+        SELECT CASE WHEN COUNT(l) > 0 THEN true ELSE false END
+        FROM Licencia l
+        JOIN l.designacion des
+        WHERE des.usuarioId = :docenteId
+          AND (
+              UPPER(l.estado) = 'PENDIENTE'
+              OR (
+                  (UPPER(l.estado) = 'APROBADA' OR LOWER(des.designacionEstadoActual) = 'licencia')
+                  AND (l.estado IS NULL OR UPPER(l.estado) NOT IN ('RECHAZADA', 'FINALIZADA'))
+                  AND CURRENT_DATE >= l.fechaInicio
+                  AND (COALESCE(l.fechaFin, l.fechaFinEstim) IS NULL OR CURRENT_DATE <= COALESCE(l.fechaFin, l.fechaFinEstim))
+              )
+          )
+    """)
+    boolean existsActiveOrPendingByDocenteId(@Param("docenteId") Integer docenteId);
+
+    @Query("""
         SELECT l.id AS id,
                l.nroResolucion AS nroResolucion,
                m.nombre AS motivoNombre,
@@ -31,6 +48,7 @@ public interface LicenciaRepository extends JpaRepository<Licencia, Integer> {
         JOIN l.designacion des
         JOIN Docente doc ON doc.id = des.usuarioId
         WHERE LOWER(des.designacionEstadoActual) = 'licencia'
+          AND (l.estado IS NULL OR UPPER(l.estado) = 'APROBADA')
           AND LOWER(doc.estado) IN ('activo', 'licencia')
           AND CURRENT_DATE >= l.fechaInicio
           AND (COALESCE(l.fechaFin, l.fechaFinEstim) IS NULL OR CURRENT_DATE <= COALESCE(l.fechaFin, l.fechaFinEstim))

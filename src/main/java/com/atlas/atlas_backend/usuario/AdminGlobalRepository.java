@@ -10,4 +10,6 @@ public interface AdminGlobalRepository extends JpaRepository<AdminGlobal, Intege
 
     @Query("SELECT ag.id, ag.cargoNombre FROM AdminGlobal ag WHERE ag.id IN :ids")
     List<Object[]> findCargoNombresByIds(@Param("ids") List<Integer> ids);
+
+    List<AdminGlobal> findByActivoTrue();
 }

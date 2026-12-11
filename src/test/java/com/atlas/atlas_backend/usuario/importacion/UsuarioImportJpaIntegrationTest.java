@@ -36,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
+import java.util.Objects;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -199,7 +200,7 @@ class UsuarioImportJpaIntegrationTest {
         assertTrue(result.getErrores().isEmpty());
 
         Docente savedDoc = docenteRepository.findById(
-                usuarioRepository.findByUsername("doc_e2e_1").orElseThrow().getId()).orElseThrow();
+                Objects.requireNonNull(usuarioRepository.findByUsername("doc_e2e_1").orElseThrow().getId())).orElseThrow();
         assertEquals(38111222L, savedDoc.getDni());
         assertEquals(27381112224L, savedDoc.getCuil());
         assertEquals(9001, savedDoc.getLegajo());
@@ -209,17 +210,17 @@ class UsuarioImportJpaIntegrationTest {
         assertEquals(2, savedDoc.getTelefonos().size());
 
         AdminUnidad savedAu = adminUnidadRepository.findById(
-                usuarioRepository.findByUsername("au_e2e_1").orElseThrow().getId()).orElseThrow();
+                Objects.requireNonNull(usuarioRepository.findByUsername("au_e2e_1").orElseThrow().getId())).orElseThrow();
         assertEquals(CargoAdminUnidad.VICEDIRECTOR, savedAu.getCargoNombre());
         assertEquals(unidad.getUnidadId(), savedAu.getUnidad().getUnidadId());
         assertEquals(1, savedAu.getTelefonosUsuario().size());
 
         AdminGlobal savedAg = adminGlobalRepository.findById(
-                usuarioRepository.findByUsername("ag_e2e_1").orElseThrow().getId()).orElseThrow();
+                Objects.requireNonNull(usuarioRepository.findByUsername("ag_e2e_1").orElseThrow().getId())).orElseThrow();
         assertEquals(CargoAdminGlobal.DIRECCION_DE_PERSONAL, savedAg.getCargoNombre());
 
         Auditor savedAud = auditorRepository.findById(
-                usuarioRepository.findByUsername("aud_e2e_1").orElseThrow().getId()).orElseThrow();
+                Objects.requireNonNull(usuarioRepository.findByUsername("aud_e2e_1").orElseThrow().getId())).orElseThrow();
         assertEquals(CargoAuditor.SECRETARIA_ACADEMICA, savedAud.getCargoNombre());
 
         assertEquals(cambiosBefore + 4, cambioRepository.count());

@@ -142,6 +142,37 @@ public class EmailService {
         }
     }
 
+    public void sendSolicitudLicenciaNotification(
+            String to,
+            String docenteNombreCompleto,
+            String motivoNombre,
+            LocalDate fechaInicio,
+            LocalDate fechaFinEstim,
+            Integer cantidadDias,
+            String unidadNombre) {
+        if (to == null || to.isBlank()) {
+            return;
+        }
+        String subject = "Atlas - Nueva Solicitud de Licencia Pendiente";
+        StringBuilder body = new StringBuilder();
+        body.append("Hola,\n\nSe ha registrado una nueva solicitud de licencia pendiente de revisión en el sistema Atlas.\n\n")
+                .append("Docente: ").append(docenteNombreCompleto != null ? docenteNombreCompleto : "-").append("\n");
+        if (unidadNombre != null && !unidadNombre.isBlank()) {
+            body.append("Unidad Académica: ").append(unidadNombre).append("\n");
+        }
+        body.append("Motivo: ").append(motivoNombre != null ? motivoNombre : "-").append("\n")
+                .append("Fecha de Inicio: ").append(fechaInicio != null ? fechaInicio : "-").append("\n")
+                .append("Fecha de Finalización Estimada: ").append(fechaFinEstim != null ? fechaFinEstim : "-").append("\n")
+                .append("Cantidad de Días: ").append(cantidadDias != null ? cantidadDias : "-").append("\n\n")
+                .append("Por favor, ingrese al sistema para revisar y aprobar o rechazar la solicitud.\n\nSaludos cordiales,\nAtlas");
+
+        if (self != null) {
+            self.sendPlainEmailAsync(to, subject, body.toString());
+        } else {
+            sendPlainEmailAsync(to, subject, body.toString());
+        }
+    }
+
     @Async
     public void sendPlainEmailAsync(String to, String subject, String body) {
         try {

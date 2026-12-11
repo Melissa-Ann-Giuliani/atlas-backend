@@ -291,6 +291,8 @@ public class DocenteService {
 
             for (com.atlas.atlas_backend.cargo.Cargo cargo : cargos) {
                 DocenteDetailsDTO.DesignacionData dd = new DocenteDetailsDTO.DesignacionData();
+                dd.setDesignacionId(
+                        cargo.getDesignacion() != null ? cargo.getDesignacion().getDesignacionId() : null);
                 dd.setLegajo(docente.getLegajo());
                 dd.setNroResolucion(
                         cargo.getDesignacion() != null ? cargo.getDesignacion().getDesignacionNumeroResolucion()

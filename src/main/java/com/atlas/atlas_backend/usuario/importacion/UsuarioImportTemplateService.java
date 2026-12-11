@@ -37,6 +37,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class UsuarioImportTemplateService {
@@ -108,13 +109,25 @@ public class UsuarioImportTemplateService {
     }
 
     private void populateCatalogosSheet(Sheet sheet, List<Unidad> unidades, boolean includeAllRoles) {
-        List<String> tiposDni = Arrays.stream(TipoDni.values()).map(TipoDni::name).toList();
+        List<String> tiposDni = Arrays.stream(TipoDni.values())
+                .map(t -> t != null ? t.name() : null)
+                .filter(Objects::nonNull)
+                .toList();
         List<String> estados = UsuarioImportSchema.ESTADOS_DOCENTE;
-        List<String> cargosAdminUnidad = Arrays.stream(CargoAdminUnidad.values()).map(CargoAdminUnidad::getLabel).toList();
-        List<String> cargosAdminGlobal = Arrays.stream(CargoAdminGlobal.values()).map(CargoAdminGlobal::getLabel).toList();
-        List<String> cargosAuditor = Arrays.stream(CargoAuditor.values()).map(CargoAuditor::getLabel).toList();
+        List<String> cargosAdminUnidad = Arrays.stream(CargoAdminUnidad.values())
+                .map(c -> c != null ? c.getLabel() : null)
+                .filter(Objects::nonNull)
+                .toList();
+        List<String> cargosAdminGlobal = Arrays.stream(CargoAdminGlobal.values())
+                .map(c -> c != null ? c.getLabel() : null)
+                .filter(Objects::nonNull)
+                .toList();
+        List<String> cargosAuditor = Arrays.stream(CargoAuditor.values())
+                .map(c -> c != null ? c.getLabel() : null)
+                .filter(Objects::nonNull)
+                .toList();
         List<String> nombresUnidades = unidades.stream()
-                .map(Unidad::getUnidadNombre)
+                .map(u -> u != null ? u.getUnidadNombre() : null)
                 .filter(n -> n != null && !n.isBlank())
                 .toList();
 
@@ -195,24 +208,35 @@ public class UsuarioImportTemplateService {
         rowIdx++;
         rowIdx = writeSectionHeader(sheet, rowIdx, "Valores Válidos de Referencia", styles);
         rowIdx = writeKeyValueRow(sheet, rowIdx, "Tipo DNI (Docentes)",
-                String.join(", ", Arrays.stream(TipoDni.values()).map(t -> t.name() + " (" + t.getLabel() + ")").toList()),
+                String.join(", ",
+                        Arrays.stream(TipoDni.values()).map(t -> t.name() + " (" + t.getLabel() + ")").toList()),
                 styles);
         rowIdx = writeKeyValueRow(sheet, rowIdx, "Estado (Docentes)",
                 String.join(", ", UsuarioImportSchema.ESTADOS_DOCENTE) + " (si se omite, se asigna Inactivo)", styles);
 
         if (includeAllRoles) {
             rowIdx = writeKeyValueRow(sheet, rowIdx, "Cargos Admin de Unidad",
-                    String.join(", ", Arrays.stream(CargoAdminUnidad.values()).map(CargoAdminUnidad::getLabel).toList()),
+                    String.join(", ", Arrays.stream(CargoAdminUnidad.values())
+                            .map(c -> c != null ? c.getLabel() : null)
+                            .filter(Objects::nonNull)
+                            .toList()),
                     styles);
             rowIdx = writeKeyValueRow(sheet, rowIdx, "Cargos Admin Global",
-                    String.join(", ", Arrays.stream(CargoAdminGlobal.values()).map(CargoAdminGlobal::getLabel).toList()),
+                    String.join(", ", Arrays.stream(CargoAdminGlobal.values())
+                            .map(c -> c != null ? c.getLabel() : null)
+                            .filter(Objects::nonNull)
+                            .toList()),
                     styles);
             rowIdx = writeKeyValueRow(sheet, rowIdx, "Cargos Auditor",
-                    String.join(", ", Arrays.stream(CargoAuditor.values()).map(CargoAuditor::getLabel).toList()),
+                    String.join(", ", Arrays.stream(CargoAuditor.values())
+                            .map(c -> c != null ? c.getLabel() : null)
+                            .filter(Objects::nonNull)
+                            .toList()),
                     styles);
 
             rowIdx++;
-            rowIdx = writeSectionHeader(sheet, rowIdx, "Unidades Académicas Disponibles (puede usar el Nombre o el ID)", styles);
+            rowIdx = writeSectionHeader(sheet, rowIdx, "Unidades Académicas Disponibles (puede usar el Nombre o el ID)",
+                    styles);
             Row unitHeader = sheet.createRow(rowIdx++);
             Cell idH = unitHeader.createCell(0);
             idH.setCellValue("ID Unidad");
@@ -267,7 +291,6 @@ public class UsuarioImportTemplateService {
             sheet.setDefaultColumnStyle(col, styles.plainTextColumnStyle);
         }
         sheet.setDefaultColumnStyle(8, styles.dateColumnStyle);
-
         // Dropdown for Tipo DNI (col 4)
         int tipoDniEnd = TipoDni.values().length + 1;
         addCatalogDropdownValidation(sheet, 4, "LIST_TIPO_DNI", "$A$2:$A$" + tipoDniEnd,
