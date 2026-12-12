@@ -231,6 +231,7 @@ class UsuarioHistorialJpaIntegrationTest {
         lic.setFechaFin(LocalDate.now().plusDays(10));
         lic.setMotivo(motivo);
         lic.setCantidadDias(14);
+        lic.setEstado("APROBADA");
         lic.setDesignacion(desLic);
         entityManager.persist(lic);
 

@@ -342,11 +342,21 @@ public class DocenteService {
 
             for (com.atlas.atlas_backend.licencia.Licencia l : licencias) {
                 DocenteDetailsDTO.LicenciaData ld = new DocenteDetailsDTO.LicenciaData();
+                ld.setId(l.getId());
+                ld.setDesignacionId(l.getDesignacion() != null ? l.getDesignacion().getDesignacionId() : null);
                 ld.setNroResolucion(l.getNroResolucion());
                 ld.setFechaInicio(l.getFechaInicio());
-                ld.setFechaFin(l.getFechaFinEstim() != null ? l.getFechaFinEstim() : l.getFechaFin());
+                ld.setFechaFin(com.atlas.atlas_backend.licencia.LicenciaExpirationService.resolveEffectiveEndDate(l));
                 ld.setMotivo(l.getMotivo() != null ? l.getMotivo().getNombre() : null);
                 ld.setCantidadDias(l.getCantidadDias());
+                String licEstado = (l.getEstado() != null && !l.getEstado().isBlank())
+                        ? l.getEstado().trim().toUpperCase(java.util.Locale.ROOT)
+                        : (com.atlas.atlas_backend.licencia.LicenciaExpirationService.isLicenciaActiva(l, today)
+                                ? "APROBADA"
+                                : "FINALIZADA");
+                ld.setEstado(licEstado);
+                ld.setObservaciones(l.getObservaciones());
+                ld.setMotivoRechazo(l.getMotivoRechazo());
                 licenciaDataList.add(ld);
             }
         }

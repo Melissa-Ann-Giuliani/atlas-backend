@@ -38,6 +38,9 @@ public class DocenteServiceTest {
     private EmailService emailService;
 
     @Mock
+    private com.atlas.atlas_backend.archivo.ArchivoRepository archivoRepository;
+
+    @Mock
     private AdminUnidadRepository adminUnidadRepository;
 
     @Mock
@@ -455,6 +458,70 @@ public class DocenteServiceTest {
 
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
                 () -> docenteService.getTeacherProfileForSelf(11, "jdoe"));
+    }
+
+    @Test
+    public void testGetTeacherProfile_MapsLicenciaEstadoAndMetadata() throws Exception {
+        Docente docente = new Docente();
+        docente.setId(10);
+        docente.setUsername("jdoe");
+        docente.setEstado("Licencia");
+
+        com.atlas.atlas_backend.designacion.Designacion designacion = new com.atlas.atlas_backend.designacion.Designacion();
+        designacion.setDesignacionId(100);
+        designacion.setUsuarioId(10);
+        designacion.setDesignacionEstadoActual("Licencia");
+
+        com.atlas.atlas_backend.licencia.MotivoLicencia motivo = new com.atlas.atlas_backend.licencia.MotivoLicencia();
+        motivo.setId(1);
+        motivo.setNombre("Enfermedad");
+
+        LocalDate today = LocalDate.now();
+        com.atlas.atlas_backend.licencia.Licencia aprobada = new com.atlas.atlas_backend.licencia.Licencia();
+        aprobada.setId(55);
+        aprobada.setDesignacion(designacion);
+        aprobada.setMotivo(motivo);
+        aprobada.setNroResolucion("LIC-55/2026");
+        aprobada.setFechaInicio(today);
+        aprobada.setFechaFinEstim(today.plusDays(5));
+        aprobada.setCantidadDias(5);
+        aprobada.setEstado("APROBADA");
+        aprobada.setObservaciones("Certificado presentado");
+
+        com.atlas.atlas_backend.licencia.Licencia rechazada = new com.atlas.atlas_backend.licencia.Licencia();
+        rechazada.setId(56);
+        rechazada.setDesignacion(designacion);
+        rechazada.setMotivo(motivo);
+        rechazada.setFechaInicio(today.plusDays(10));
+        rechazada.setFechaFinEstim(today.plusDays(12));
+        rechazada.setCantidadDias(2);
+        rechazada.setEstado("RECHAZADA");
+        rechazada.setMotivoRechazo("Documentación incompleta");
+
+        when(docenteRepository.findById(10)).thenReturn(Optional.of(docente));
+        when(designacionRepository.findByUsuarioId(10)).thenReturn(java.util.List.of(designacion));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(java.util.List.of(100))).thenReturn(java.util.List.of());
+        when(licenciaRepository.findByDesignacionDesignacionIdIn(java.util.List.of(100)))
+                .thenReturn(java.util.List.of(aprobada, rechazada));
+
+        DocenteDetailsDTO dto = docenteService.getTeacherProfile(10);
+
+        assertNotNull(dto.getLicenciasActuales());
+        assertEquals(2, dto.getLicenciasActuales().size());
+
+        DocenteDetailsDTO.LicenciaData first = dto.getLicenciasActuales().get(0);
+        assertEquals(55, first.getId());
+        assertEquals(100, first.getDesignacionId());
+        assertEquals("LIC-55/2026", first.getNroResolucion());
+        assertEquals("APROBADA", first.getEstado());
+        assertEquals("Enfermedad", first.getMotivo());
+        assertEquals("Certificado presentado", first.getObservaciones());
+        assertEquals(today.plusDays(5), first.getFechaFin());
+
+        DocenteDetailsDTO.LicenciaData second = dto.getLicenciasActuales().get(1);
+        assertEquals(56, second.getId());
+        assertEquals("RECHAZADA", second.getEstado());
+        assertEquals("Documentación incompleta", second.getMotivoRechazo());
     }
 }
 

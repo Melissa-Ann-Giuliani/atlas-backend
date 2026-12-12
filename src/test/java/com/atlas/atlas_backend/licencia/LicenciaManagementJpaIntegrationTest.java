@@ -155,6 +155,7 @@ class LicenciaManagementJpaIntegrationTest {
             adminMat.setNombre("Mat");
             adminMat.setActivo(true);
             adminMat.setRol(rolUnidad);
+            adminMat.setCargoNombre(com.atlas.atlas_backend.usuario.CargoAdminUnidad.DIRECTOR);
             adminMat.setUnidad(uMat);
             entityManager.persist(adminMat);
 
@@ -226,7 +227,7 @@ class LicenciaManagementJpaIntegrationTest {
                   "designacionId": %d,
                   "motivoId": 601,
                   "fechaInicio": "%s",
-                  "cantidadDias": 5,
+                  "cantidadDias": 20,
                   "observaciones": "Reposo inmediato"
                 }
                 """.formatted(fx.des1Id(), today);
