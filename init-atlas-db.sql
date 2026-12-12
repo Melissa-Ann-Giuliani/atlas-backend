@@ -214,6 +214,7 @@ CREATE TABLE IF NOT EXISTS public.licencias
     licencia_cantidad_dias integer NOT NULL,
     licencia_estado character varying(20) NOT NULL DEFAULT 'PENDIENTE',
     licencia_observaciones character varying(500),
+    licencia_motivo_rechazo character varying(500),
     designacion_id integer NOT NULL,
     PRIMARY KEY (licencia_id)
 );

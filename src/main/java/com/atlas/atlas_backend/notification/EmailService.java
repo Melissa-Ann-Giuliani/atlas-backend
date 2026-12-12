@@ -173,6 +173,70 @@ public class EmailService {
         }
     }
 
+    public void sendLicenciaAprobadaNotification(
+            String to,
+            String docenteNombreCompleto,
+            String nroResolucion,
+            String motivoNombre,
+            LocalDate fechaInicio,
+            LocalDate fechaFin,
+            boolean aplicadaInmediatamente) {
+        if (to == null || to.isBlank()) {
+            return;
+        }
+        String subject = "Atlas - Solicitud de Licencia Aprobada";
+        StringBuilder body = new StringBuilder();
+        body.append("Hola")
+                .append(docenteNombreCompleto != null && !docenteNombreCompleto.isBlank() ? " " + docenteNombreCompleto : "")
+                .append(",\n\nTu solicitud de licencia ha sido aprobada en el sistema Atlas.\n\n")
+                .append("Número de Resolución: ").append(nroResolucion != null ? nroResolucion : "-").append("\n")
+                .append("Motivo: ").append(motivoNombre != null ? motivoNombre : "-").append("\n")
+                .append("Fecha de Inicio: ").append(fechaInicio != null ? fechaInicio : "-").append("\n")
+                .append("Fecha de Finalización: ").append(fechaFin != null ? fechaFin : "-").append("\n\n");
+        if (aplicadaInmediatamente) {
+            body.append("Tu estado en el sistema ha sido actualizado automáticamente a 'Licencia'.\n\n");
+        } else {
+            body.append("Tu estado en el sistema pasará automáticamente a 'Licencia' a partir de la fecha de inicio indicada.\n\n");
+        }
+        body.append("Ya podés consultar e imprimir tu comprobante de licencia desde el sistema.\n\nSaludos cordiales,\nAtlas");
+
+        if (self != null) {
+            self.sendPlainEmailAsync(to, subject, body.toString());
+        } else {
+            sendPlainEmailAsync(to, subject, body.toString());
+        }
+    }
+
+    public void sendLicenciaRechazadaNotification(
+            String to,
+            String docenteNombreCompleto,
+            String motivoNombre,
+            LocalDate fechaInicio,
+            LocalDate fechaFin,
+            String motivoRechazo) {
+        if (to == null || to.isBlank()) {
+            return;
+        }
+        String subject = "Atlas - Solicitud de Licencia Rechazada";
+        StringBuilder body = new StringBuilder();
+        body.append("Hola")
+                .append(docenteNombreCompleto != null && !docenteNombreCompleto.isBlank() ? " " + docenteNombreCompleto : "")
+                .append(",\n\nTe informamos que tu solicitud de licencia ha sido rechazada.\n\n")
+                .append("Motivo de Licencia: ").append(motivoNombre != null ? motivoNombre : "-").append("\n")
+                .append("Fecha de Inicio: ").append(fechaInicio != null ? fechaInicio : "-").append("\n")
+                .append("Fecha de Finalización Estimada: ").append(fechaFin != null ? fechaFin : "-").append("\n");
+        if (motivoRechazo != null && !motivoRechazo.isBlank()) {
+            body.append("Observación / Motivo de Rechazo: ").append(motivoRechazo.trim()).append("\n");
+        }
+        body.append("\nTu estado docente en el sistema permanece sin cambios.\n\nSaludos cordiales,\nAtlas");
+
+        if (self != null) {
+            self.sendPlainEmailAsync(to, subject, body.toString());
+        } else {
+            sendPlainEmailAsync(to, subject, body.toString());
+        }
+    }
+
     @Async
     public void sendPlainEmailAsync(String to, String subject, String body) {
         try {
