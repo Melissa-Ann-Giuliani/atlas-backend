@@ -470,6 +470,7 @@ public class UsuarioServiceTest {
         licActiva.setDesignacion(desActiva1);
         licActiva.setFechaInicio(LocalDate.now().minusDays(2));
         licActiva.setFechaFin(LocalDate.now().plusDays(5));
+        licActiva.setEstado("APROBADA");
 
         List<Usuario> pageUsers = List.of(ag, au, aud, docLic, docBaja, docSinCargo);
         Pageable pageable = PageRequest.of(0, 20);

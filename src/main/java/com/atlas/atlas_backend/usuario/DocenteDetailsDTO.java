@@ -66,10 +66,15 @@ public class DocenteDetailsDTO {
 
     @Data
     public static class LicenciaData {
+        private Integer id;
+        private Integer designacionId;
         private String nroResolucion;
         private LocalDate fechaInicio;
         private LocalDate fechaFin;
         private String motivo;
         private Integer cantidadDias;
+        private String estado;
+        private String observaciones;
+        private String motivoRechazo;
     }
 }
