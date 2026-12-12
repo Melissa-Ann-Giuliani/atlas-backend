@@ -360,7 +360,7 @@ public class LicenciaControllerTest {
         when(licenciaService.aprobarLicencia(eq(10), eq("admin"), any())).thenReturn(res);
 
         mockMvc.perform(put("/api/licencias/10/aprobar")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{\"nroResolucion\":\"RES-LIC-2026/01\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("APROBADA"))
@@ -373,7 +373,7 @@ public class LicenciaControllerTest {
     @WithMockUser(username = "admin", roles = {"ADMIN_GLOBAL"})
     void aprobarLicencia_ResolutionTooLong_Returns400() throws Exception {
         mockMvc.perform(put("/api/licencias/10/aprobar")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{\"nroResolucion\":\"123456789012345678901\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").exists());
@@ -386,7 +386,7 @@ public class LicenciaControllerTest {
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Superposición de licencia."));
 
         mockMvc.perform(put("/api/licencias/13/aprobar")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("Superposición de licencia."));
@@ -396,7 +396,7 @@ public class LicenciaControllerTest {
     @WithMockUser(username = "docente1", roles = {"DOCENTE"})
     void aprobarLicencia_DocenteRole_Returns403() throws Exception {
         mockMvc.perform(put("/api/licencias/10/aprobar")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{}"))
                 .andExpect(status().isForbidden());
     }
@@ -412,7 +412,7 @@ public class LicenciaControllerTest {
         when(licenciaService.rechazarLicencia(eq(12), eq("admin"), any())).thenReturn(res);
 
         mockMvc.perform(put("/api/licencias/12/rechazar")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{\"motivoRechazo\":\"Falta firma\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("RECHAZADA"))
@@ -423,7 +423,7 @@ public class LicenciaControllerTest {
     @WithMockUser(username = "auditor", roles = {"AUDITOR"})
     void rechazarLicencia_AuditorRole_Returns403() throws Exception {
         mockMvc.perform(put("/api/licencias/12/rechazar")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{}"))
                 .andExpect(status().isForbidden());
     }

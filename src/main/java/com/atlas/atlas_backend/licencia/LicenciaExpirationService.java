@@ -161,8 +161,9 @@ public class LicenciaExpirationService {
                 }
             }
 
-            if (des.getUsuarioId() != null) {
-                Docente docente = docenteRepository.findById(des.getUsuarioId()).orElse(null);
+            Integer usuarioId = des.getUsuarioId();
+            if (usuarioId != null) {
+                Docente docente = docenteRepository.findById(usuarioId).orElse(null);
                 if (docente != null && docente.getEstado() != null
                         && docente.getEstado().equalsIgnoreCase("Activo")) {
                     docente.setEstado("Licencia");

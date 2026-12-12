@@ -209,10 +209,12 @@ public class LicenciaService {
             }
         }
 
-        Docente docente = null;
-        if (licencia.getDesignacion() != null && licencia.getDesignacion().getUsuarioId() != null) {
-            docente = docenteRepository.findById(licencia.getDesignacion().getUsuarioId()).orElse(null);
-        }
+        Integer docenteId = (licencia.getDesignacion() != null)
+                ? licencia.getDesignacion().getUsuarioId()
+                : null;
+        Docente docente = (docenteId != null)
+                ? docenteRepository.findById(docenteId).orElse(null)
+                : null;
 
         return buildLicenciaDetailDTO(licencia, cargos, docente);
     }
@@ -266,7 +268,8 @@ public class LicenciaService {
         }
 
         MotivoLicencia motivo = licencia.getMotivo();
-        if (motivo == null || motivo.getId() == null || !motivoLicenciaRepository.existsById(motivo.getId())) {
+        Integer motivoId = (motivo != null) ? motivo.getId() : null;
+        if (motivo == null || motivoId == null || !motivoLicenciaRepository.existsById(motivoId)) {
             throw new IllegalArgumentException(
                     "El motivo de licencia no corresponde a un motivo válido parametrizado en el sistema.");
         }
@@ -415,10 +418,10 @@ public class LicenciaService {
                     TipoTramite.SOLICITUD_LICENCIA, savedLicencia.getId(), EstadoTramite.ANULADO);
         }
 
-        Docente docente = null;
-        if (designacion != null && designacion.getUsuarioId() != null) {
-            docente = docenteRepository.findById(designacion.getUsuarioId()).orElse(null);
-        }
+        Integer docenteId = (designacion != null) ? designacion.getUsuarioId() : null;
+        Docente docente = (docenteId != null)
+                ? docenteRepository.findById(docenteId).orElse(null)
+                : null;
 
         if (emailService != null && docente != null) {
             String docenteEmail = resolveDocenteEmail(docente);

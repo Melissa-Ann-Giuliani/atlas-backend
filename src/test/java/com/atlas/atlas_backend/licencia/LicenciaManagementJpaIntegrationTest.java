@@ -298,7 +298,7 @@ class LicenciaManagementJpaIntegrationTest {
 
         // 6. Approve lic1 (immediate) with manual resolution
         mockMvc.perform(put("/api/licencias/" + lic1Id + "/aprobar")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{\"nroResolucion\":\"RES-RF13/01\"}")
                         .with(Objects.requireNonNull(user("rf13_admin_mat").roles("ADMIN_UNIDAD"))))
                 .andExpect(status().isOk())
@@ -354,7 +354,7 @@ class LicenciaManagementJpaIntegrationTest {
         }));
 
         mockMvc.perform(put("/api/licencias/" + overlapSameDesId + "/aprobar")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{}")
                         .with(Objects.requireNonNull(user("rf13_admin_global").roles("ADMIN_GLOBAL"))))
                 .andExpect(status().isConflict());
@@ -383,7 +383,7 @@ class LicenciaManagementJpaIntegrationTest {
         }));
 
         mockMvc.perform(put("/api/licencias/" + overlapOtherDesId + "/aprobar")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{}")
                         .with(Objects.requireNonNull(user("rf13_admin_global").roles("ADMIN_GLOBAL"))))
                 .andExpect(status().isOk())
@@ -391,7 +391,7 @@ class LicenciaManagementJpaIntegrationTest {
 
         // 8. Approve lic2 (future start) without nroResolucion -> auto-generated code + deferred activation
         String lic2ApproveResp = mockMvc.perform(put("/api/licencias/" + lic2Id + "/aprobar")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{}")
                         .with(Objects.requireNonNull(user("rf13_admin_global").roles("ADMIN_GLOBAL"))))
                 .andExpect(status().isOk())
@@ -431,7 +431,7 @@ class LicenciaManagementJpaIntegrationTest {
 
         // 9. Reject lic3 with motivoRechazo
         mockMvc.perform(put("/api/licencias/" + lic3Id + "/rechazar")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{\"motivoRechazo\":\"Documentación incompleta\"}")
                         .with(Objects.requireNonNull(user("rf13_admin_mat").roles("ADMIN_UNIDAD"))))
                 .andExpect(status().isOk())
@@ -453,7 +453,7 @@ class LicenciaManagementJpaIntegrationTest {
 
         // Re-approving a RECHAZADA request -> 409 Conflict
         mockMvc.perform(put("/api/licencias/" + lic3Id + "/aprobar")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{}")
                         .with(Objects.requireNonNull(user("rf13_admin_mat").roles("ADMIN_UNIDAD"))))
                 .andExpect(status().isConflict());
