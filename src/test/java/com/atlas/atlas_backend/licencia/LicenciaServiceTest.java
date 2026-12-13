@@ -82,6 +82,9 @@ public class LicenciaServiceTest {
     @Mock
     private EmailService emailService;
 
+    @Mock
+    private LicenciaSaldoService licenciaSaldoService;
+
     @InjectMocks
     private LicenciaService licenciaService;
 
@@ -980,5 +983,106 @@ public class LicenciaServiceTest {
                 eq(pendiente.getFechaInicio()),
                 eq(pendiente.getFechaFinEstim()),
                 isNull());
+    }
+
+    // --- RF-14: diasRestantes in getActiveLicencias & getLicenciaDetails ---
+
+    @Test
+    void getActiveLicencias_ComputesDiasRestantesPerActiveLicense() throws Exception {
+        when(usuarioRepository.findByUsername("admin_global")).thenReturn(Optional.of(adminGlobalUser));
+
+        LicenciaListDTO row1 = mock(LicenciaListDTO.class);
+        when(row1.getId()).thenReturn(1);
+        when(row1.getFechaInicio()).thenReturn(LocalDate.of(2026, 12, 12));
+        when(row1.getFechaFin()).thenReturn(LocalDate.of(2027, 1, 6));
+        when(row1.getDiasUsados()).thenReturn(25);
+        when(row1.getDocenteNombreCompleto()).thenReturn("Gutierrez, Pablo");
+
+        LicenciaListDTO row2 = mock(LicenciaListDTO.class);
+        when(row2.getId()).thenReturn(2);
+        when(row2.getFechaInicio()).thenReturn(LocalDate.of(2026, 12, 7));
+        when(row2.getFechaFin()).thenReturn(LocalDate.of(2027, 1, 6));
+        when(row2.getDiasUsados()).thenReturn(30);
+        when(row2.getDocenteNombreCompleto()).thenReturn("Lopez, Maria");
+
+        Page<LicenciaListDTO> pageResult = new PageImpl<>(List.of(row1, row2));
+        when(licenciaRepository.findActiveLicencias(isNull(), any(), any(), any(), any(), any()))
+                .thenReturn(pageResult);
+
+        when(licenciaSaldoService.calcularDiasRestantesLicencia(
+                eq(LocalDate.of(2026, 12, 12)), eq(LocalDate.of(2027, 1, 6)), eq(25), any(LocalDate.class)))
+                .thenReturn(23);
+        when(licenciaSaldoService.calcularDiasRestantesLicencia(
+                eq(LocalDate.of(2026, 12, 7)), eq(LocalDate.of(2027, 1, 6)), eq(30), any(LocalDate.class)))
+                .thenReturn(23);
+
+        Page<LicenciaListDTO> result = licenciaService.getActiveLicencias(
+                "admin_global", null, null, null, null, null, PageRequest.of(0, 10));
+
+        assertEquals(2, result.getContent().size());
+        assertEquals(1, result.getContent().get(0).getId());
+        assertEquals(23, result.getContent().get(0).getDiasRestantes());
+        assertEquals("Gutierrez, Pablo", result.getContent().get(0).getDocenteNombreCompleto());
+        assertEquals(2, result.getContent().get(1).getId());
+        assertEquals(23, result.getContent().get(1).getDiasRestantes());
+        assertEquals("Lopez, Maria", result.getContent().get(1).getDocenteNombreCompleto());
+    }
+
+    @Test
+    void getLicenciaDetails_PopulatesDiasRestantesAndSaldoDocente() throws Exception {
+        Rol rolAuditor = new Rol();
+        rolAuditor.setNombre("Auditor");
+        Usuario auditor = new Usuario();
+        auditor.setId(3);
+        auditor.setUsername("auditor_user");
+        auditor.setRol(rolAuditor);
+
+        SaldoLicenciaDTO saldoDocente = new SaldoLicenciaDTO(
+                LocalDate.of(2026, 4, 1), LocalDate.of(2027, 3, 31), "2026/2027",
+                141, 10, 131,
+                List.of(new SaldoPorMotivoDTO(1, "Maternidad / Paternidad", 90, 10, 80)));
+
+        when(usuarioRepository.findByUsername("auditor_user")).thenReturn(Optional.of(auditor));
+        when(licenciaRepository.findById(1)).thenReturn(Optional.of(licencia));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(100))).thenReturn(List.of(cargo));
+        when(docenteRepository.findById(50)).thenReturn(Optional.of(docente));
+        when(archivoRepository.findByTipoTramiteAndTramiteId("LICENCIA", 1)).thenReturn(List.of());
+        when(licenciaSaldoService.calcularDiasRestantesLicencia(eq(licencia), any(LocalDate.class))).thenReturn(23);
+        when(licenciaSaldoService.calcularSaldoDocenteById(eq(50), any(LocalDate.class))).thenReturn(saldoDocente);
+        when(licenciaSaldoService.resolveDiasRestantesMotivo(saldoDocente, 1)).thenReturn(80);
+
+        LicenciaDetailDTO detail = licenciaService.getLicenciaDetails(1, "auditor_user");
+
+        assertNotNull(detail);
+        assertEquals(23, detail.getDiasRestantes());
+        assertEquals(80, detail.getDiasRestantesPeriodo());
+        assertNotNull(detail.getSaldoLicenciaDocente());
+        assertEquals("2026/2027", detail.getSaldoLicenciaDocente().getPeriodoEtiqueta());
+        assertEquals(50, detail.getDocenteId());
+        assertEquals(12345, detail.getDocenteLegajo());
+        assertEquals("Gutierrez, Pablo", detail.getDocenteNombreCompleto());
+    }
+
+    @Test
+    void getLicenciaDetails_UnitAdminInOwnUnit_ReturnsSaldoDocente() throws Exception {
+        SaldoLicenciaDTO saldoDocente = new SaldoLicenciaDTO(
+                LocalDate.of(2026, 4, 1), LocalDate.of(2027, 3, 31), "2026/2027",
+                141, 90, 51,
+                List.of(new SaldoPorMotivoDTO(1, "Maternidad / Paternidad", 90, 90, 0)));
+
+        when(usuarioRepository.findByUsername("admin_unidad")).thenReturn(Optional.of(adminUnidadUser));
+        when(adminUnidadRepository.findById(2)).thenReturn(Optional.of(adminUnidad));
+        when(licenciaRepository.findById(1)).thenReturn(Optional.of(licencia));
+        when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(100))).thenReturn(List.of(cargo));
+        when(docenteRepository.findById(50)).thenReturn(Optional.of(docente));
+        when(archivoRepository.findByTipoTramiteAndTramiteId("LICENCIA", 1)).thenReturn(List.of());
+        when(licenciaSaldoService.calcularSaldoDocenteById(eq(50), any(LocalDate.class))).thenReturn(saldoDocente);
+        when(licenciaSaldoService.resolveDiasRestantesMotivo(saldoDocente, 1)).thenReturn(0);
+
+        LicenciaDetailDTO detail = licenciaService.getLicenciaDetails(1, "admin_unidad");
+
+        assertNotNull(detail);
+        assertEquals(0, detail.getDiasRestantesPeriodo());
+        assertNotNull(detail.getSaldoLicenciaDocente());
     }
 }

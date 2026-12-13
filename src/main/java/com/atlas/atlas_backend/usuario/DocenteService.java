@@ -150,6 +150,9 @@ public class DocenteService {
     @Autowired
     private com.atlas.atlas_backend.licencia.LicenciaRepository licenciaRepository;
 
+    @Autowired(required = false)
+    private com.atlas.atlas_backend.licencia.LicenciaSaldoService licenciaSaldoService;
+
     @Autowired
     private com.atlas.atlas_backend.funcion.FuncionRepository funcionRepository;
 
@@ -259,14 +262,15 @@ public class DocenteService {
         java.util.List<DocenteDetailsDTO.DesignacionData> designacionDataList = new java.util.ArrayList<>();
         java.util.List<DocenteDetailsDTO.ActividadData> actividadDataList = new java.util.ArrayList<>();
         java.util.List<DocenteDetailsDTO.LicenciaData> licenciaDataList = new java.util.ArrayList<>();
+        java.util.List<com.atlas.atlas_backend.licencia.Licencia> licencias = new java.util.ArrayList<>();
+        java.time.LocalDate today = java.time.LocalDate.now();
 
         if (!designacionIds.isEmpty()) {
             java.util.List<com.atlas.atlas_backend.cargo.Cargo> cargos = cargoRepository
                     .findByDesignacionDesignacionIdIn(designacionIds);
 
-            java.util.List<com.atlas.atlas_backend.licencia.Licencia> licencias = licenciaRepository
+            licencias = licenciaRepository
                     .findByDesignacionDesignacionIdIn(designacionIds);
-            java.time.LocalDate today = java.time.LocalDate.now();
             java.util.Set<Integer> designacionesConLicenciaActiva = licencias.stream()
                     .filter(l -> com.atlas.atlas_backend.licencia.LicenciaExpirationService.isLicenciaActiva(l, today))
                     .map(l -> l.getDesignacion().getDesignacionId())
@@ -364,6 +368,9 @@ public class DocenteService {
         dto.setDesignacionesYCargos(designacionDataList);
         dto.setActividadesActuales(actividadDataList);
         dto.setLicenciasActuales(licenciaDataList);
+        if (licenciaSaldoService != null) {
+            dto.setSaldoLicencia(licenciaSaldoService.calcularSaldoDocente(licencias, today));
+        }
 
         List<ArchivoAdjuntoDTO> docs = new java.util.ArrayList<>();
         for (Integer desigId : designacionIds) {

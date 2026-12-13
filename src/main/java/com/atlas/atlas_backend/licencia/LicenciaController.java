@@ -80,7 +80,7 @@ public class LicenciaController {
                     Pageable.unpaged());
 
             List<String> headers = List.of(
-                    "Nro. Resolución", "Motivo", "Docente", "Fecha Inicio", "Fecha Fin", "Días Usados", "Estado");
+                    "Nro. Resolución", "Motivo", "Docente", "Fecha Inicio", "Fecha Fin", "Días Usados", "Días Restantes", "Estado");
 
             List<List<String>> rows = result.getContent().stream()
                     .map(l -> List.of(
@@ -90,6 +90,7 @@ public class LicenciaController {
                             l.getFechaInicio() != null ? l.getFechaInicio().format(DATE_FMT) : "",
                             l.getFechaFin() != null ? l.getFechaFin().format(DATE_FMT) : "",
                             l.getDiasUsados() != null ? String.valueOf(l.getDiasUsados()) : "",
+                            l.getDiasRestantes() != null ? String.valueOf(l.getDiasRestantes()) : "",
                             l.getEstado() != null ? l.getEstado() : ""))
                     .toList();
 

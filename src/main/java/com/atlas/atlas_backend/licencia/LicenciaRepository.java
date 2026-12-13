@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -36,6 +37,7 @@ public interface LicenciaRepository extends JpaRepository<Licencia, Integer> {
     @Query("""
         SELECT l.id AS id,
                l.nroResolucion AS nroResolucion,
+               m.id AS motivoId,
                m.nombre AS motivoNombre,
                CONCAT(doc.apellido, ', ', doc.nombre) AS docenteNombreCompleto,
                l.fechaInicio AS fechaInicio,
@@ -151,4 +153,14 @@ public interface LicenciaRepository extends JpaRepository<Licencia, Integer> {
           AND (COALESCE(l.fechaFin, l.fechaFinEstim) IS NULL OR COALESCE(l.fechaFin, l.fechaFinEstim) >= :today)
     """)
     List<Licencia> findScheduledApprovedToActivate(@Param("today") LocalDate today);
+
+    @Query("""
+        SELECT l
+        FROM Licencia l
+        JOIN FETCH l.designacion des
+        JOIN FETCH l.motivo m
+        WHERE des.usuarioId IN :docenteIds
+          AND UPPER(l.estado) = 'APROBADA'
+    """)
+    List<Licencia> findApprovedByDocenteIds(@Param("docenteIds") Collection<Integer> docenteIds);
 }

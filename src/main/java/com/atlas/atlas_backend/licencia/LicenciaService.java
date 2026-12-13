@@ -109,6 +109,9 @@ public class LicenciaService {
     @Autowired
     private EmailService emailService;
 
+    @Autowired(required = false)
+    private LicenciaSaldoService licenciaSaldoService;
+
     @Transactional(readOnly = true)
     public Page<LicenciaListDTO> getActiveLicencias(
             String username,
@@ -143,7 +146,21 @@ public class LicenciaService {
         }
 
         String safeSearch = (searchTerm != null) ? searchTerm.trim() : null;
-        return repository.findActiveLicencias(effectiveUnidadId, safeSearch, motivoId, fechaDesde, fechaHasta, pageable);
+        Page<LicenciaListDTO> page = repository.findActiveLicencias(
+                effectiveUnidadId, safeSearch, motivoId, fechaDesde, fechaHasta, pageable);
+        if (licenciaSaldoService == null || page == null || page.isEmpty()) {
+            return page;
+        }
+
+        LocalDate today = LocalDate.now();
+        return page.map(item -> {
+            if (item == null) {
+                return null;
+            }
+            Integer diasRestantes = licenciaSaldoService.calcularDiasRestantesLicencia(
+                    item.getFechaInicio(), item.getFechaFin(), item.getDiasUsados(), today);
+            return new EnrichedLicenciaListDTO(item, diasRestantes);
+        });
     }
 
     @Transactional(readOnly = true)
@@ -549,7 +566,88 @@ public class LicenciaService {
         }
         dto.setDocumentacionAdjunta(archivosData);
 
+        // Saldo de licencia del docente y días restantes de la licencia (RF-14)
+        if (licenciaSaldoService != null) {
+            LocalDate today = LocalDate.now();
+            dto.setDiasRestantes(licenciaSaldoService.calcularDiasRestantesLicencia(licencia, today));
+            Integer saldoDocenteId = (docente != null && docente.getId() != null)
+                    ? docente.getId()
+                    : dto.getDocenteId();
+            if (saldoDocenteId != null) {
+                SaldoLicenciaDTO saldoDocente = licenciaSaldoService.calcularSaldoDocenteById(
+                        saldoDocenteId, today);
+                dto.setSaldoLicenciaDocente(saldoDocente);
+                dto.setDiasRestantesPeriodo(
+                        licenciaSaldoService.resolveDiasRestantesMotivo(saldoDocente, dto.getMotivoId()));
+            }
+        }
+
         return dto;
+    }
+
+    static final class EnrichedLicenciaListDTO implements LicenciaListDTO {
+        private final LicenciaListDTO delegate;
+        private final Integer diasRestantes;
+
+        EnrichedLicenciaListDTO(LicenciaListDTO delegate, Integer diasRestantes) {
+            this.delegate = delegate;
+            this.diasRestantes = diasRestantes;
+        }
+
+        @Override
+        public Integer getId() {
+            return delegate.getId();
+        }
+
+        @Override
+        public String getNroResolucion() {
+            return delegate.getNroResolucion();
+        }
+
+        @Override
+        public Integer getMotivoId() {
+            return delegate.getMotivoId();
+        }
+
+        @Override
+        public String getMotivoNombre() {
+            return delegate.getMotivoNombre();
+        }
+
+        @Override
+        public String getDocenteNombreCompleto() {
+            return delegate.getDocenteNombreCompleto();
+        }
+
+        @Override
+        public LocalDate getFechaInicio() {
+            return delegate.getFechaInicio();
+        }
+
+        @Override
+        public LocalDate getFechaFin() {
+            return delegate.getFechaFin();
+        }
+
+        @Override
+        public Integer getDiasUsados() {
+            return delegate.getDiasUsados();
+        }
+
+        @Override
+        public Integer getDiasRestantes() {
+            return diasRestantes;
+        }
+
+        @Override
+        public String getEstado() {
+            return delegate.getEstado();
+        }
+
+        @Override
+        public Integer getDocenteId() {
+            return delegate.getDocenteId();
+        }
     }
 
     private String resolveLicenciaEstado(Licencia licencia) {
