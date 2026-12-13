@@ -20,6 +20,7 @@ public class LicenciaDetailDTO {
     private String estado;
     private String observaciones;
     private String motivoRechazo;
+    private Integer diasRestantes;
     private Integer diasRestantesPeriodo;
     private SaldoLicenciaDTO saldoLicenciaDocente;
 

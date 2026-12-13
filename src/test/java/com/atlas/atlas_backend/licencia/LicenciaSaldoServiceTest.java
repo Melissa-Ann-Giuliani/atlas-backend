@@ -234,6 +234,47 @@ public class LicenciaSaldoServiceTest {
     }
 
     @Test
+    void calcularDiasRestantesLicencia_ActiveScheduledExpiredAndPendingStates() {
+        LocalDate today = LocalDate.of(2026, 12, 13);
+
+        // LIC-5/2026: 12/12/2026 -> 06/01/2027 (25 days): 2 elapsed + 23 remaining
+        Licencia active25 = buildLicencia(
+                5, 10, enfermedad,
+                LocalDate.of(2026, 12, 12), null, LocalDate.of(2027, 1, 6), 25, "APROBADA");
+        assertEquals(23, licenciaSaldoService.calcularDiasRestantesLicencia(active25, today));
+
+        // LIC-MAT-103/2026: 07/12/2026 -> 06/01/2027 (30 days): 7 elapsed + 23 remaining
+        Licencia active30 = buildLicencia(
+                4, 11, estudio,
+                LocalDate.of(2026, 12, 7), null, LocalDate.of(2027, 1, 6), 30, "APROBADA");
+        assertEquals(23, licenciaSaldoService.calcularDiasRestantesLicencia(active30, today));
+
+        // Future scheduled approved leave: all 5 days remain
+        Licencia future = buildLicencia(
+                6, 10, estudio,
+                LocalDate.of(2026, 12, 20), null, LocalDate.of(2026, 12, 25), 5, "APROBADA");
+        assertEquals(5, licenciaSaldoService.calcularDiasRestantesLicencia(future, today));
+
+        // Expired approved leave: 0 remaining
+        Licencia expired = buildLicencia(
+                7, 10, estudio,
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 10), null, 10, "APROBADA");
+        assertEquals(0, licenciaSaldoService.calcularDiasRestantesLicencia(expired, today));
+
+        // Finalized leave: 0 remaining
+        Licencia finalized = buildLicencia(
+                8, 10, estudio,
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 20), null, 20, "FINALIZADA");
+        assertEquals(0, licenciaSaldoService.calcularDiasRestantesLicencia(finalized, today));
+
+        // Pending / Rejected leaves: null
+        Licencia pending = buildLicencia(
+                9, 10, estudio,
+                LocalDate.of(2026, 12, 20), null, LocalDate.of(2026, 12, 25), 5, "PENDIENTE");
+        assertNull(licenciaSaldoService.calcularDiasRestantesLicencia(pending, today));
+    }
+
+    @Test
     void calcularSaldosPorDocentes_BatchFetchesOnceWithoutNPlusOne() {
         when(motivoLicenciaRepository.findAll()).thenReturn(allMotivos);
 

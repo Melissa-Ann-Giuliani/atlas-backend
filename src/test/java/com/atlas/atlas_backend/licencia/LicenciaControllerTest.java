@@ -476,6 +476,7 @@ public class LicenciaControllerTest {
         dto.setDocenteId(8);
         dto.setDocenteLegajo(54321);
         dto.setDocenteNombreCompleto("Gomez, Laura");
+        dto.setDiasRestantes(23);
         dto.setDiasRestantesPeriodo(20);
         dto.setSaldoLicenciaDocente(saldo);
 
@@ -486,6 +487,7 @@ public class LicenciaControllerTest {
                 .andExpect(jsonPath("$.docenteId").value(8))
                 .andExpect(jsonPath("$.docenteLegajo").value(54321))
                 .andExpect(jsonPath("$.docenteNombreCompleto").value("Gomez, Laura"))
+                .andExpect(jsonPath("$.diasRestantes").value(23))
                 .andExpect(jsonPath("$.diasRestantesPeriodo").value(20))
                 .andExpect(jsonPath("$.saldoLicenciaDocente.periodoEtiqueta").value("2026/2027"))
                 .andExpect(jsonPath("$.saldoLicenciaDocente.saldosPorMotivo[0].diasRestantes").value(20));

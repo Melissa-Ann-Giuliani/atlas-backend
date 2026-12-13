@@ -38,7 +38,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -153,30 +152,13 @@ public class LicenciaService {
             return page;
         }
 
-        Set<Integer> docenteIds = new LinkedHashSet<>();
-        for (LicenciaListDTO item : page.getContent()) {
-            if (item != null && item.getDocenteId() != null) {
-                docenteIds.add(item.getDocenteId());
-            }
-        }
-        if (docenteIds.isEmpty()) {
-            return page;
-        }
-
-        Map<Integer, SaldoLicenciaDTO> saldosByDocente = licenciaSaldoService.calcularSaldosPorDocentes(
-                docenteIds, LocalDate.now());
-        if (saldosByDocente == null || saldosByDocente.isEmpty()) {
-            return page;
-        }
-
+        LocalDate today = LocalDate.now();
         return page.map(item -> {
             if (item == null) {
                 return null;
             }
-            SaldoLicenciaDTO saldo = item.getDocenteId() != null
-                    ? saldosByDocente.get(item.getDocenteId())
-                    : null;
-            Integer diasRestantes = licenciaSaldoService.resolveDiasRestantesMotivo(saldo, item.getMotivoId());
+            Integer diasRestantes = licenciaSaldoService.calcularDiasRestantesLicencia(
+                    item.getFechaInicio(), item.getFechaFin(), item.getDiasUsados(), today);
             return new EnrichedLicenciaListDTO(item, diasRestantes);
         });
     }
@@ -584,14 +566,16 @@ public class LicenciaService {
         }
         dto.setDocumentacionAdjunta(archivosData);
 
-        // Saldo de licencia del docente (RF-14)
+        // Saldo de licencia del docente y días restantes de la licencia (RF-14)
         if (licenciaSaldoService != null) {
+            LocalDate today = LocalDate.now();
+            dto.setDiasRestantes(licenciaSaldoService.calcularDiasRestantesLicencia(licencia, today));
             Integer saldoDocenteId = (docente != null && docente.getId() != null)
                     ? docente.getId()
                     : dto.getDocenteId();
             if (saldoDocenteId != null) {
                 SaldoLicenciaDTO saldoDocente = licenciaSaldoService.calcularSaldoDocenteById(
-                        saldoDocenteId, LocalDate.now());
+                        saldoDocenteId, today);
                 dto.setSaldoLicenciaDocente(saldoDocente);
                 dto.setDiasRestantesPeriodo(
                         licenciaSaldoService.resolveDiasRestantesMotivo(saldoDocente, dto.getMotivoId()));

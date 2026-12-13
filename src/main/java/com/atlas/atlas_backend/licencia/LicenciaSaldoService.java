@@ -168,6 +168,66 @@ public class LicenciaSaldoService {
         return null;
     }
 
+    /**
+     * Computes the remaining calendar days until an active/approved license ends relative to referenceDate.
+     * Consistent with elapsed-days progress: on day k of an N-day leave, remaining = N - k (floor at 0).
+     * Returns null for non-approved/non-finalized states (PENDIENTE, RECHAZADA) or when end date cannot be resolved.
+     */
+    public Integer calcularDiasRestantesLicencia(Licencia licencia, LocalDate referenceDate) {
+        if (licencia == null) {
+            return null;
+        }
+        String estado = licencia.getEstado() != null ? licencia.getEstado().trim() : null;
+        if (estado != null && ("PENDIENTE".equalsIgnoreCase(estado) || "RECHAZADA".equalsIgnoreCase(estado))) {
+            return null;
+        }
+        if (estado != null && "FINALIZADA".equalsIgnoreCase(estado)) {
+            return 0;
+        }
+        LocalDate effectiveEnd = LicenciaExpirationService.resolveEffectiveEndDate(licencia);
+        return calcularDiasRestantesLicencia(
+                licencia.getFechaInicio(), effectiveEnd, licencia.getCantidadDias(), referenceDate);
+    }
+
+    /**
+     * Computes the remaining calendar days until a license ends from its start, effective end, and duration.
+     */
+    public Integer calcularDiasRestantesLicencia(
+            LocalDate fechaInicio,
+            LocalDate fechaFinEfectiva,
+            Integer cantidadDias,
+            LocalDate referenceDate) {
+        LocalDate today = (referenceDate != null) ? referenceDate : LocalDate.now();
+        LocalDate inclusiveEnd = resolveInclusiveEndDate(fechaInicio, fechaFinEfectiva, cantidadDias);
+        if (inclusiveEnd == null) {
+            return null;
+        }
+        if (today.isAfter(inclusiveEnd)) {
+            return 0;
+        }
+        if (fechaInicio != null && today.isBefore(fechaInicio)) {
+            return (int) ChronoUnit.DAYS.between(fechaInicio, inclusiveEnd) + 1;
+        }
+        return (int) Math.max(0L, ChronoUnit.DAYS.between(today, inclusiveEnd));
+    }
+
+    private LocalDate resolveInclusiveEndDate(
+            LocalDate licStart,
+            LocalDate fechaFinEfectiva,
+            Integer cantidadDias) {
+        LocalDate licEnd = fechaFinEfectiva;
+        if (licEnd == null && licStart != null && cantidadDias != null && cantidadDias > 0) {
+            licEnd = licStart.plusDays(cantidadDias - 1L);
+        } else if (licEnd != null && licStart != null && cantidadDias != null && cantidadDias > 0
+                && ChronoUnit.DAYS.between(licStart, licEnd) == cantidadDias) {
+            licEnd = licEnd.minusDays(1L);
+        }
+        if (licEnd == null || (licStart != null && licEnd.isBefore(licStart))) {
+            return null;
+        }
+        return licEnd;
+    }
+
     private List<MotivoLicencia> loadOrderedMotivos() {
         List<MotivoLicencia> motivos = motivoLicenciaRepository.findAll();
         if (motivos == null || motivos.isEmpty()) {
