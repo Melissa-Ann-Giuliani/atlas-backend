@@ -65,8 +65,14 @@ public class LicenciaSaldoService {
         }
 
         LocalDate licEnd = LicenciaExpirationService.resolveEffectiveEndDate(licencia);
-        if (licEnd == null && licencia.getCantidadDias() != null && licencia.getCantidadDias() > 0) {
-            licEnd = licStart.plusDays(licencia.getCantidadDias() - 1L);
+        Integer cantidadDias = licencia.getCantidadDias();
+        if (licEnd == null && cantidadDias != null && cantidadDias > 0) {
+            licEnd = licStart.plusDays(cantidadDias - 1L);
+        } else if (licEnd != null && cantidadDias != null && cantidadDias > 0
+                && ChronoUnit.DAYS.between(licStart, licEnd) == cantidadDias) {
+            // solicitarLicencia and seed data store fechaFinEstim = fechaInicio.plusDays(cantidadDias)
+            // (half-open interval); convert to inclusive end date so a 25-day leave counts as 25 days, not 26.
+            licEnd = licEnd.minusDays(1L);
         }
         if (licEnd == null || licEnd.isBefore(licStart)) {
             return 0;

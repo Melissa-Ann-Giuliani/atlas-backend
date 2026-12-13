@@ -215,6 +215,25 @@ public class LicenciaSaldoServiceTest {
     }
 
     @Test
+    void calcularSaldoDocente_HalfOpenFechaFinEstimMatchesCantidadDiasWithoutOffByOne() {
+        when(motivoLicenciaRepository.findAll()).thenReturn(allMotivos);
+
+        // Matches solicitarLicencia convention: fechaFinEstim = fechaInicio.plusDays(cantidadDias)
+        // 2026-12-12 + 25 days = 2027-01-06 -> must count 25 days, leaving 5 remaining for Enfermedad (30)
+        Licencia lic5 = buildLicencia(
+                5, 10, enfermedad,
+                LocalDate.of(2026, 12, 12), null, LocalDate.of(2027, 1, 6), 25, "APROBADA");
+
+        SaldoLicenciaDTO saldo = licenciaSaldoService.calcularSaldoDocente(
+                List.of(lic5), LocalDate.of(2026, 12, 13));
+
+        SaldoPorMotivoDTO enf = findMotivo(saldo, 2);
+        assertEquals(30, enf.getDiasCorrespondientes());
+        assertEquals(25, enf.getDiasUtilizados());
+        assertEquals(5, enf.getDiasRestantes());
+    }
+
+    @Test
     void calcularSaldosPorDocentes_BatchFetchesOnceWithoutNPlusOne() {
         when(motivoLicenciaRepository.findAll()).thenReturn(allMotivos);
 
