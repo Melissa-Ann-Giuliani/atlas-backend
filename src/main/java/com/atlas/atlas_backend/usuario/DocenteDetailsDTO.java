@@ -1,6 +1,7 @@
 package com.atlas.atlas_backend.usuario;
 
 import com.atlas.atlas_backend.archivo.ArchivoAdjuntoDTO;
+import com.atlas.atlas_backend.licencia.SaldoLicenciaDTO;
 import lombok.Data;
 import java.time.LocalDate;
 import java.util.List;
@@ -12,6 +13,7 @@ public class DocenteDetailsDTO {
     private List<DesignacionData> designacionesYCargos;
     private List<ActividadData> actividadesActuales;
     private List<LicenciaData> licenciasActuales;
+    private SaldoLicenciaDTO saldoLicencia;
     private List<ArchivoAdjuntoDTO> documentacionAdjunta;
 
     @Data

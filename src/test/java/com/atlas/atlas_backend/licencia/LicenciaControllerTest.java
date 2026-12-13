@@ -64,11 +64,13 @@ public class LicenciaControllerTest {
         LicenciaListDTO dto = new LicenciaListDTO() {
             public Integer getId() { return 1; }
             public String getNroResolucion() { return "RES-2026-100"; }
+            public Integer getMotivoId() { return 1; }
             public String getMotivoNombre() { return "Maternidad"; }
             public String getDocenteNombreCompleto() { return "Perez, Juan"; }
             public LocalDate getFechaInicio() { return LocalDate.of(2026, 5, 1); }
             public LocalDate getFechaFin() { return LocalDate.of(2026, 7, 31); }
             public Integer getDiasUsados() { return 90; }
+            public Integer getDiasRestantes() { return 0; }
             public String getEstado() { return "Activa"; }
             public Integer getDocenteId() { return 5; }
         };
@@ -86,6 +88,7 @@ public class LicenciaControllerTest {
                 .andExpect(jsonPath("$.content[0].nroResolucion").value("RES-2026-100"))
                 .andExpect(jsonPath("$.content[0].motivoNombre").value("Maternidad"))
                 .andExpect(jsonPath("$.content[0].docenteNombreCompleto").value("Perez, Juan"))
+                .andExpect(jsonPath("$.content[0].diasRestantes").value(0))
                 .andExpect(jsonPath("$.content[0].estado").value("Activa"));
     }
 
@@ -426,5 +429,100 @@ public class LicenciaControllerTest {
                         .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content("{}"))
                 .andExpect(status().isForbidden());
+    }
+
+    // --- RF-14: diasRestantes in listing, detail & export ---
+
+    @Test
+    @WithMockUser(username = "auditor", roles = {"AUDITOR"})
+    void getActiveLicencias_AuditorRole_ReturnsDiasRestantes() throws Exception {
+        LicenciaListDTO dto = new LicenciaListDTO() {
+            public Integer getId() { return 2; }
+            public String getNroResolucion() { return "RES-2026-200"; }
+            public Integer getMotivoId() { return 2; }
+            public String getMotivoNombre() { return "Enfermedad"; }
+            public String getDocenteNombreCompleto() { return "Gomez, Laura"; }
+            public LocalDate getFechaInicio() { return LocalDate.of(2026, 5, 1); }
+            public LocalDate getFechaFin() { return LocalDate.of(2026, 5, 10); }
+            public Integer getDiasUsados() { return 10; }
+            public Integer getDiasRestantes() { return 20; }
+            public String getEstado() { return "Activa"; }
+            public Integer getDocenteId() { return 8; }
+        };
+
+        Page<LicenciaListDTO> page = new PageImpl<>(Objects.requireNonNull(List.of(dto)));
+        when(licenciaService.getActiveLicencias(eq("auditor"), any(), any(), any(), any(), any(), any()))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/api/licencias"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].docenteId").value(8))
+                .andExpect(jsonPath("$.content[0].diasUsados").value(10))
+                .andExpect(jsonPath("$.content[0].diasRestantes").value(20));
+    }
+
+    @Test
+    @WithMockUser(username = "auditor", roles = {"AUDITOR"})
+    void getLicenciaDetails_AuditorRole_ReturnsDiasRestantesPeriodoAndSaldo() throws Exception {
+        SaldoLicenciaDTO saldo = new SaldoLicenciaDTO(
+                LocalDate.of(2026, 4, 1),
+                LocalDate.of(2027, 3, 31),
+                "2026/2027",
+                141, 10, 131,
+                List.of(new SaldoPorMotivoDTO(2, "Enfermedad", 30, 10, 20)));
+
+        LicenciaDetailDTO dto = new LicenciaDetailDTO();
+        dto.setId(42);
+        dto.setDocenteId(8);
+        dto.setDocenteLegajo(54321);
+        dto.setDocenteNombreCompleto("Gomez, Laura");
+        dto.setDiasRestantes(23);
+        dto.setDiasRestantesPeriodo(20);
+        dto.setSaldoLicenciaDocente(saldo);
+
+        when(licenciaService.getLicenciaDetails(42, "auditor")).thenReturn(dto);
+
+        mockMvc.perform(get("/api/licencias/42"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.docenteId").value(8))
+                .andExpect(jsonPath("$.docenteLegajo").value(54321))
+                .andExpect(jsonPath("$.docenteNombreCompleto").value("Gomez, Laura"))
+                .andExpect(jsonPath("$.diasRestantes").value(23))
+                .andExpect(jsonPath("$.diasRestantesPeriodo").value(20))
+                .andExpect(jsonPath("$.saldoLicenciaDocente.periodoEtiqueta").value("2026/2027"))
+                .andExpect(jsonPath("$.saldoLicenciaDocente.saldosPorMotivo[0].diasRestantes").value(20));
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = {"ADMIN_GLOBAL"})
+    void exportActiveLicencias_IncludesDiasRestantesColumn() throws Exception {
+        LicenciaListDTO dto = new LicenciaListDTO() {
+            public Integer getId() { return 2; }
+            public String getNroResolucion() { return "RES-2026-200"; }
+            public Integer getMotivoId() { return 2; }
+            public String getMotivoNombre() { return "Enfermedad"; }
+            public String getDocenteNombreCompleto() { return "Gomez, Laura"; }
+            public LocalDate getFechaInicio() { return LocalDate.of(2026, 5, 1); }
+            public LocalDate getFechaFin() { return LocalDate.of(2026, 5, 10); }
+            public Integer getDiasUsados() { return 10; }
+            public Integer getDiasRestantes() { return 20; }
+            public String getEstado() { return "Activa"; }
+            public Integer getDocenteId() { return 8; }
+        };
+
+        Page<LicenciaListDTO> page = new PageImpl<>(Objects.requireNonNull(List.of(dto)));
+        when(licenciaService.getActiveLicencias(eq("admin"), any(), any(), any(), any(), any(), any()))
+                .thenReturn(page);
+        when(exportService.buildExportResponse(
+                eq("listado_licencias"),
+                eq("Listado de Licencias"),
+                eq(List.of("Nro. Resolución", "Motivo", "Docente", "Fecha Inicio", "Fecha Fin", "Días Usados", "Días Restantes", "Estado")),
+                eq(List.of(List.of("RES-2026-200", "Enfermedad", "Gomez, Laura", "01/05/2026", "10/05/2026", "10", "20", "Activa"))),
+                eq("xlsx"),
+                any()))
+                .thenReturn(org.springframework.http.ResponseEntity.ok("XLSX_BYTES".getBytes(StandardCharsets.UTF_8)));
+
+        mockMvc.perform(get("/api/licencias/exportar").param("formato", "xlsx"))
+                .andExpect(status().isOk());
     }
 }

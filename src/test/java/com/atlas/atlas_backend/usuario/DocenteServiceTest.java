@@ -53,6 +53,9 @@ public class DocenteServiceTest {
     private com.atlas.atlas_backend.licencia.LicenciaRepository licenciaRepository;
 
     @Mock
+    private com.atlas.atlas_backend.licencia.LicenciaSaldoService licenciaSaldoService;
+
+    @Mock
     private com.atlas.atlas_backend.funcion.FuncionRepository funcionRepository;
 
     @Mock
@@ -522,6 +525,63 @@ public class DocenteServiceTest {
         assertEquals(56, second.getId());
         assertEquals("RECHAZADA", second.getEstado());
         assertEquals("Documentación incompleta", second.getMotivoRechazo());
+    }
+
+    @Test
+    public void testGetTeacherProfile_PopulatesSaldoLicenciaWithNoDesignations() throws Exception {
+        Docente docente = new Docente();
+        docente.setId(10);
+        docente.setUsername("jdoe");
+        docente.setEstado("Activo");
+
+        com.atlas.atlas_backend.licencia.SaldoLicenciaDTO expectedSaldo =
+                new com.atlas.atlas_backend.licencia.SaldoLicenciaDTO(
+                        LocalDate.of(2026, 4, 1),
+                        LocalDate.of(2027, 3, 31),
+                        "2026/2027",
+                        141, 0, 141,
+                        java.util.List.of(new com.atlas.atlas_backend.licencia.SaldoPorMotivoDTO(
+                                2, "Enfermedad", 30, 0, 30)));
+
+        when(docenteRepository.findById(10)).thenReturn(Optional.of(docente));
+        when(designacionRepository.findByUsuarioId(10)).thenReturn(java.util.List.of());
+        when(licenciaSaldoService.calcularSaldoDocente(eq(java.util.List.of()), any(LocalDate.class)))
+                .thenReturn(expectedSaldo);
+
+        DocenteDetailsDTO dto = docenteService.getTeacherProfile(10);
+
+        assertNotNull(dto.getSaldoLicencia());
+        assertEquals("2026/2027", dto.getSaldoLicencia().getPeriodoEtiqueta());
+        assertEquals(141, dto.getSaldoLicencia().getDiasRestantesTotales());
+        verify(licenciaSaldoService).calcularSaldoDocente(eq(java.util.List.of()), any(LocalDate.class));
+    }
+
+    @Test
+    public void testGetTeacherProfileForSelf_PopulatesSaldoLicencia() throws Exception {
+        Docente docente = new Docente();
+        docente.setId(10);
+        docente.setUsername("jdoe");
+        docente.setEstado("Activo");
+
+        com.atlas.atlas_backend.licencia.SaldoLicenciaDTO expectedSaldo =
+                new com.atlas.atlas_backend.licencia.SaldoLicenciaDTO(
+                        LocalDate.of(2026, 4, 1),
+                        LocalDate.of(2027, 3, 31),
+                        "2026/2027",
+                        141, 10, 131,
+                        java.util.List.of(new com.atlas.atlas_backend.licencia.SaldoPorMotivoDTO(
+                                2, "Enfermedad", 30, 10, 20)));
+
+        when(usuarioRepository.findByUsername("jdoe")).thenReturn(Optional.of(docente));
+        when(docenteRepository.findById(10)).thenReturn(Optional.of(docente));
+        when(designacionRepository.findByUsuarioId(10)).thenReturn(java.util.List.of());
+        when(licenciaSaldoService.calcularSaldoDocente(anyList(), any(LocalDate.class)))
+                .thenReturn(expectedSaldo);
+
+        DocenteDetailsDTO dto = docenteService.getTeacherProfileForSelf(10, "jdoe");
+
+        assertNotNull(dto.getSaldoLicencia());
+        assertEquals(20, dto.getSaldoLicencia().getSaldosPorMotivo().get(0).getDiasRestantes());
     }
 }
 
