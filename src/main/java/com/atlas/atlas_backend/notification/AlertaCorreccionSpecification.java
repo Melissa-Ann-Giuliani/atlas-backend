@@ -7,6 +7,7 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.lang.NonNull;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +17,7 @@ public final class AlertaCorreccionSpecification {
     private AlertaCorreccionSpecification() {
     }
 
-    public static Specification<AlertaCorreccion> withFilters(
+    public static @NonNull Specification<AlertaCorreccion> withFilters(
             EstadoAlertaCorreccion estado,
             Integer docenteId,
             Integer unidadId) {

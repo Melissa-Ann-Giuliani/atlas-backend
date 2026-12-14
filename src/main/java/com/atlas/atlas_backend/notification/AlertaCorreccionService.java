@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.NonNull;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,6 +75,12 @@ public class AlertaCorreccionService {
                     "Solo los usuarios con rol Docente o Auditor pueden notificar errores en datos del docente.");
         }
 
+        if (docenteId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Debe indicar un ID de docente válido.");
+        }
+
         if (request == null || request.getCampo() == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -95,7 +102,7 @@ public class AlertaCorreccionService {
 
         List<Unidad> unidades = resolverUnidadesDelDocente(docenteId);
         List<String> unidadesNombres = unidades.stream()
-                .map(Unidad::getUnidadNombre)
+                .map(u -> u != null ? u.getUnidadNombre() : null)
                 .filter(Objects::nonNull)
                 .toList();
 
@@ -194,6 +201,12 @@ public class AlertaCorreccionService {
                     "El estado destino debe ser RESUELTA o DESCARTADA.");
         }
 
+        if (alertaId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Debe indicar un ID de alerta válido.");
+        }
+
         AlertaCorreccion alerta = alertaCorreccionRepository.findById(alertaId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -205,7 +218,7 @@ public class AlertaCorreccionService {
                             "El administrador de unidad no tiene una unidad académica asignada."));
 
             boolean perteneceAUnidad = resolverUnidadesDelDocente(alerta.getDocente().getId()).stream()
-                    .map(Unidad::getUnidadId)
+                    .map(u -> u != null ? u.getUnidadId() : null)
                     .anyMatch(callerUnidadId::equals);
 
             if (!perteneceAUnidad) {
@@ -246,7 +259,7 @@ public class AlertaCorreccionService {
             return Collections.emptyList();
         }
         List<Integer> designacionIds = designaciones.stream()
-                .map(Designacion::getDesignacionId)
+                .map(d -> d != null ? d.getDesignacionId() : null)
                 .filter(Objects::nonNull)
                 .toList();
         if (designacionIds.isEmpty()) {
@@ -331,7 +344,7 @@ public class AlertaCorreccionService {
                 : trimmed;
     }
 
-    private Pageable applyDefaultSort(Pageable pageable) {
+    private @NonNull Pageable applyDefaultSort(Pageable pageable) {
         Sort defaultSort = Sort.by(Sort.Order.desc("fechaCreacion"), Sort.Order.desc("id"));
         if (pageable == null || pageable.isUnpaged()) {
             return PageRequest.of(0, 20, defaultSort);
