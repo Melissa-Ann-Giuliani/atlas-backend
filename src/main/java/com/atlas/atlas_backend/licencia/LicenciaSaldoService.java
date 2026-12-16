@@ -234,7 +234,9 @@ public class LicenciaSaldoService {
             return Collections.emptyList();
         }
         List<MotivoLicencia> sorted = new ArrayList<>(motivos);
-        sorted.sort(Comparator.comparing(MotivoLicencia::getId, Comparator.nullsLast(Comparator.naturalOrder())));
+        sorted.sort(Comparator.comparing(
+                m -> m != null ? m.getId() : null,
+                Comparator.nullsLast(Comparator.naturalOrder())));
         return sorted;
     }
 
@@ -255,7 +257,9 @@ public class LicenciaSaldoService {
                 }
                 int diasEnPeriodo = calcularDiasEnPeriodo(l, periodoInicio, periodoFin);
                 if (diasEnPeriodo > 0) {
-                    usedByMotivo.merge(l.getMotivo().getId(), diasEnPeriodo, Integer::sum);
+                    Integer motivoId = l.getMotivo().getId();
+                    Integer prev = usedByMotivo.get(motivoId);
+                    usedByMotivo.put(motivoId, (prev != null ? prev : 0) + diasEnPeriodo);
                 }
             }
         }

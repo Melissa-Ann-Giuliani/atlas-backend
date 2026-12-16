@@ -314,6 +314,25 @@ CREATE TABLE IF NOT EXISTS public.archivos
     UNIQUE (archivo_nombre_encriptado)
 );
 
+CREATE TABLE IF NOT EXISTS public.alertas_correccion
+(
+    alerta_id serial NOT NULL,
+    docente_id integer NOT NULL,
+    reportado_por_id integer NOT NULL,
+    campo character varying(40) NOT NULL,
+    referencia_id integer,
+    valor_actual character varying(255),
+    descripcion character varying(500),
+    estado character varying(20) NOT NULL DEFAULT 'PENDIENTE',
+    fecha_creacion timestamp without time zone NOT NULL,
+    resuelto_por_id integer,
+    fecha_resolucion timestamp without time zone,
+    PRIMARY KEY (alerta_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_alertas_correccion_estado_fecha ON public.alertas_correccion (estado, fecha_creacion DESC);
+CREATE INDEX IF NOT EXISTS idx_alertas_correccion_docente_campo_estado ON public.alertas_correccion (docente_id, campo, estado);
+
 ALTER TABLE IF EXISTS public.usuarios
     ADD CONSTRAINT fk_usuarios_roles FOREIGN KEY (rol_id)
     REFERENCES public.roles (rol_id) MATCH SIMPLE
@@ -591,6 +610,30 @@ ALTER TABLE IF EXISTS public.catedras
     REFERENCES public.docentes (usuario_id) MATCH SIMPLE
     ON UPDATE NO ACTION
     ON DELETE NO ACTION
+    NOT VALID;
+
+
+ALTER TABLE IF EXISTS public.alertas_correccion
+    ADD CONSTRAINT fk_alertas_correccion_docente FOREIGN KEY (docente_id)
+    REFERENCES public.docentes (usuario_id) MATCH SIMPLE
+    ON UPDATE RESTRICT
+    ON DELETE RESTRICT
+    NOT VALID;
+
+
+ALTER TABLE IF EXISTS public.alertas_correccion
+    ADD CONSTRAINT fk_alertas_correccion_reportado_por FOREIGN KEY (reportado_por_id)
+    REFERENCES public.usuarios (usuario_id) MATCH SIMPLE
+    ON UPDATE RESTRICT
+    ON DELETE RESTRICT
+    NOT VALID;
+
+
+ALTER TABLE IF EXISTS public.alertas_correccion
+    ADD CONSTRAINT fk_alertas_correccion_resuelto_por FOREIGN KEY (resuelto_por_id)
+    REFERENCES public.usuarios (usuario_id) MATCH SIMPLE
+    ON UPDATE RESTRICT
+    ON DELETE SET NULL
     NOT VALID;
 
 END;

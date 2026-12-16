@@ -237,6 +237,47 @@ public class EmailService {
         }
     }
 
+    public void sendErrorDatoDocenteNotification(
+            String to,
+            String docenteNombreCompleto,
+            Integer legajo,
+            String campoEtiqueta,
+            String valorActual,
+            String descripcion,
+            String reportadoPorNombre,
+            String reportadoPorRol,
+            List<String> unidadesNombres) {
+        if (to == null || to.isBlank()) {
+            return;
+        }
+        String campoLabel = (campoEtiqueta != null && !campoEtiqueta.isBlank()) ? campoEtiqueta : "Dato del docente";
+        String subject = "Atlas - Alerta de Corrección de Dato Docente: " + campoLabel;
+        StringBuilder body = new StringBuilder();
+        body.append("Hola,\n\nSe ha reportado un error en los datos de un docente que requiere corrección en el sistema Atlas.\n\n")
+                .append("Docente: ").append(docenteNombreCompleto != null && !docenteNombreCompleto.isBlank() ? docenteNombreCompleto : "-").append("\n")
+                .append("Legajo: ").append(legajo != null ? legajo : "-").append("\n");
+        if (unidadesNombres != null && !unidadesNombres.isEmpty()) {
+            body.append("Unidad(es) Académica(s): ").append(String.join(", ", unidadesNombres)).append("\n");
+        } else {
+            body.append("Unidad(es) Académica(s): Sin unidad asignada\n");
+        }
+        body.append("Campo a corregir: ").append(campoLabel).append("\n")
+                .append("Valor actual registrado: ").append(valorActual != null && !valorActual.isBlank() ? valorActual : "(Sin valor)").append("\n");
+        if (descripcion != null && !descripcion.isBlank()) {
+            body.append("Observación / Detalle: ").append(descripcion.trim()).append("\n");
+        }
+        body.append("Reportado por: ")
+                .append(reportadoPorNombre != null && !reportadoPorNombre.isBlank() ? reportadoPorNombre : "-")
+                .append(reportadoPorRol != null && !reportadoPorRol.isBlank() ? " (" + reportadoPorRol + ")" : "")
+                .append("\n\nPor favor, ingrese al sistema para revisar la alerta y corregir los datos del docente.\n\nSaludos cordiales,\nAtlas");
+
+        if (self != null) {
+            self.sendPlainEmailAsync(to, subject, body.toString());
+        } else {
+            sendPlainEmailAsync(to, subject, body.toString());
+        }
+    }
+
     @Async
     public void sendPlainEmailAsync(String to, String subject, String body) {
         try {
