@@ -50,6 +50,9 @@ public class DocenteControllerTest {
         @MockBean
         private com.atlas.atlas_backend.export.ExportService exportService;
 
+        @MockBean
+        private com.atlas.atlas_backend.notification.AlertaCorreccionService alertaCorreccionService;
+
         @Test
         @WithMockUser(username = "admin", roles = { "ADMIN_GLOBAL" })
         void getActiveTeachers_Returns200AndPageOfTeachers() throws Exception {
@@ -196,6 +199,183 @@ public class DocenteControllerTest {
                 mockMvc.perform(get("/api/docentes/99"))
                                 .andExpect(status().isForbidden())
                                 .andExpect(jsonPath("$.message").value("Un docente solo puede consultar su propio perfil"));
+        }
+
+        @Test
+        @WithMockUser(username = "jperez", roles = { "DOCENTE" })
+        void notificarErrorDocente_AsDocenteOwnProfile_Returns201() throws Exception {
+                com.atlas.atlas_backend.notification.AlertaCorreccionResponseDTO responseDto =
+                                com.atlas.atlas_backend.notification.AlertaCorreccionResponseDTO.builder()
+                                                .id(100)
+                                                .docenteId(10)
+                                                .docenteNombreCompleto("Perez, Juan")
+                                                .campo("DOMICILIO")
+                                                .campoEtiqueta("Domicilio")
+                                                .valorActual("Calle Falsa 123")
+                                                .descripcion("La dirección actual está desactualizada")
+                                                .estado("PENDIENTE")
+                                                .destinatariosNotificados(2)
+                                                .build();
+
+                when(alertaCorreccionService.notificarErrorDocente(
+                                eq(10),
+                                any(com.atlas.atlas_backend.notification.NotificarErrorDocenteRequest.class),
+                                eq("jperez")))
+                                .thenReturn(responseDto);
+
+                String body = """
+                        {
+                            "campo": "DOMICILIO",
+                            "descripcion": "La dirección actual está desactualizada"
+                        }
+                        """;
+
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/docentes/10/notificar-error")
+                                .contentType(Objects.requireNonNull(org.springframework.http.MediaType.APPLICATION_JSON))
+                                .content(body))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.id").value(100))
+                                .andExpect(jsonPath("$.docenteId").value(10))
+                                .andExpect(jsonPath("$.campo").value("DOMICILIO"))
+                                .andExpect(jsonPath("$.estado").value("PENDIENTE"))
+                                .andExpect(jsonPath("$.destinatariosNotificados").value(2));
+        }
+
+        @Test
+        @WithMockUser(username = "auditor1", roles = { "AUDITOR" })
+        void notificarErrorDocente_AsAuditor_Returns201() throws Exception {
+                com.atlas.atlas_backend.notification.AlertaCorreccionResponseDTO responseDto =
+                                com.atlas.atlas_backend.notification.AlertaCorreccionResponseDTO.builder()
+                                                .id(101)
+                                                .docenteId(10)
+                                                .campo("CUIL")
+                                                .estado("PENDIENTE")
+                                                .destinatariosNotificados(3)
+                                                .build();
+
+                when(alertaCorreccionService.notificarErrorDocente(
+                                eq(10),
+                                any(com.atlas.atlas_backend.notification.NotificarErrorDocenteRequest.class),
+                                eq("auditor1")))
+                                .thenReturn(responseDto);
+
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/docentes/10/notificar-error")
+                                .contentType(Objects.requireNonNull(org.springframework.http.MediaType.APPLICATION_JSON))
+                                .content("{\"campo\":\"CUIL\"}"))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.campo").value("CUIL"))
+                                .andExpect(jsonPath("$.destinatariosNotificados").value(3));
+        }
+
+        @Test
+        @WithMockUser(username = "jperez", roles = { "DOCENTE" })
+        void notificarErrorDocente_AsDocenteOtherProfile_Returns403() throws Exception {
+                when(alertaCorreccionService.notificarErrorDocente(
+                                eq(11),
+                                any(com.atlas.atlas_backend.notification.NotificarErrorDocenteRequest.class),
+                                eq("jperez")))
+                                .thenThrow(new org.springframework.security.access.AccessDeniedException(
+                                                "Un docente solo puede notificar errores sobre su propia información."));
+
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/docentes/11/notificar-error")
+                                .contentType(Objects.requireNonNull(org.springframework.http.MediaType.APPLICATION_JSON))
+                                .content("{\"campo\":\"DNI\"}"))
+                                .andExpect(status().isForbidden())
+                                .andExpect(jsonPath("$.message")
+                                                .value("Un docente solo puede notificar errores sobre su propia información."));
+        }
+
+        @Test
+        @WithMockUser(username = "admin", roles = { "ADMIN_GLOBAL" })
+        void notificarErrorDocente_AsAdminGlobal_Returns403() throws Exception {
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/docentes/10/notificar-error")
+                                .contentType(Objects.requireNonNull(org.springframework.http.MediaType.APPLICATION_JSON))
+                                .content("{\"campo\":\"DNI\"}"))
+                                .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @WithMockUser(username = "admin_u", roles = { "ADMIN_UNIDAD" })
+        void notificarErrorDocente_AsAdminUnidad_Returns403() throws Exception {
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/docentes/10/notificar-error")
+                                .contentType(Objects.requireNonNull(org.springframework.http.MediaType.APPLICATION_JSON))
+                                .content("{\"campo\":\"DNI\"}"))
+                                .andExpect(status().isForbidden());
+        }
+
+        @Test
+        void notificarErrorDocente_Unauthenticated_Returns401() throws Exception {
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/docentes/10/notificar-error")
+                                .contentType(Objects.requireNonNull(org.springframework.http.MediaType.APPLICATION_JSON))
+                                .content("{\"campo\":\"DNI\"}"))
+                                .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @WithMockUser(username = "jperez", roles = { "DOCENTE" })
+        void notificarErrorDocente_InvalidCampo_Returns400() throws Exception {
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/docentes/10/notificar-error")
+                                .contentType(Objects.requireNonNull(org.springframework.http.MediaType.APPLICATION_JSON))
+                                .content("{\"campo\":\"CAMPO_INEXISTENTE\"}"))
+                                .andExpect(status().isBadRequest())
+                                .andExpect(jsonPath("$.message").exists());
+        }
+
+        @Test
+        @WithMockUser(username = "jperez", roles = { "DOCENTE" })
+        void notificarErrorDocente_NullCampo_Returns400() throws Exception {
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/docentes/10/notificar-error")
+                                .contentType(Objects.requireNonNull(org.springframework.http.MediaType.APPLICATION_JSON))
+                                .content("{\"campo\":null}"))
+                                .andExpect(status().isBadRequest())
+                                .andExpect(jsonPath("$.message").exists());
+        }
+
+        @Test
+        @WithMockUser(username = "auditor1", roles = { "AUDITOR" })
+        void notificarErrorDocente_DocenteNotFound_Returns404() throws Exception {
+                when(alertaCorreccionService.notificarErrorDocente(
+                                eq(99999),
+                                any(com.atlas.atlas_backend.notification.NotificarErrorDocenteRequest.class),
+                                eq("auditor1")))
+                                .thenThrow(new org.springframework.web.server.ResponseStatusException(
+                                                org.springframework.http.HttpStatus.NOT_FOUND,
+                                                "No se encontró el docente con ID 99999"));
+
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/docentes/99999/notificar-error")
+                                .contentType(Objects.requireNonNull(org.springframework.http.MediaType.APPLICATION_JSON))
+                                .content("{\"campo\":\"LEGAJO\"}"))
+                                .andExpect(status().isNotFound())
+                                .andExpect(jsonPath("$.message").value("No se encontró el docente con ID 99999"));
+        }
+
+        @Test
+        @WithMockUser(username = "jperez", roles = { "DOCENTE" })
+        void notificarErrorDocente_DuplicatePending_Returns409() throws Exception {
+                when(alertaCorreccionService.notificarErrorDocente(
+                                eq(10),
+                                any(com.atlas.atlas_backend.notification.NotificarErrorDocenteRequest.class),
+                                eq("jperez")))
+                                .thenThrow(new org.springframework.web.server.ResponseStatusException(
+                                                org.springframework.http.HttpStatus.CONFLICT,
+                                                "Ya existe una notificación de corrección pendiente para el campo CUIL de este docente."));
+
+                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/docentes/10/notificar-error")
+                                .contentType(Objects.requireNonNull(org.springframework.http.MediaType.APPLICATION_JSON))
+                                .content("{\"campo\":\"CUIL\"}"))
+                                .andExpect(status().isConflict())
+                                .andExpect(jsonPath("$.message")
+                                                .value("Ya existe una notificación de corrección pendiente para el campo CUIL de este docente."));
         }
 }
 

@@ -13,9 +13,14 @@ import org.springframework.lang.NonNull;
 
 import com.atlas.atlas_backend.error.ErrorResponse;
 import com.atlas.atlas_backend.export.ExportService;
+import com.atlas.atlas_backend.notification.AlertaCorreccionResponseDTO;
+import com.atlas.atlas_backend.notification.AlertaCorreccionService;
+import com.atlas.atlas_backend.notification.NotificarErrorDocenteRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -30,6 +35,9 @@ public class DocenteController {
 
     @Autowired
     private ExportService exportService;
+
+    @Autowired
+    private AlertaCorreccionService alertaCorreccionService;
 
     @GetMapping
     @PreAuthorize("hasRole('ADMINISTRADOR_GLOBAL') or hasRole('ADMIN_GLOBAL') or hasRole('AUDITOR') or hasRole('ADMIN_UNIDAD') or hasRole('ADMINISTRADOR_DE_UNIDAD') or hasRole('ADMIN_DE_UNIDAD')")
@@ -232,5 +240,40 @@ public class DocenteController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ErrorResponse(e.getMessage()));
         }
+    }
+
+    @PostMapping("/{docenteId}/notificar-error")
+    @PreAuthorize("hasRole('DOCENTE') or hasRole('AUDITOR')")
+    public ResponseEntity<?> notificarErrorDocente(
+            @PathVariable @NonNull Integer docenteId,
+            @Valid @RequestBody NotificarErrorDocenteRequest request,
+            Authentication authentication) {
+        try {
+            AlertaCorreccionResponseDTO dto = alertaCorreccionService.notificarErrorDocente(
+                    docenteId, request, authentication != null ? authentication.getName() : null);
+            return ResponseEntity.status(HttpStatus.CREATED).body(dto);
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(e.getMessage()));
+        } catch (ResponseStatusException e) {
+            String msg = e.getReason() != null ? e.getReason() : e.getMessage();
+            return ResponseEntity.status(e.getStatusCode()).body(new ErrorResponse(msg));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ErrorResponse(e.getMessage()));
+        }
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponse> handleValidationException(MethodArgumentNotValidException ex) {
+        String message = ex.getBindingResult().getFieldErrors().stream()
+                .map(err -> err.getDefaultMessage() != null ? err.getDefaultMessage() : err.getField() + " inválido")
+                .findFirst()
+                .orElse("Solicitud inválida. Debe seleccionar un campo válido existente.");
+        return ResponseEntity.badRequest().body(new ErrorResponse(message));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadableMessage(HttpMessageNotReadableException ex) {
+        return ResponseEntity.badRequest().body(new ErrorResponse(
+                "Valor de campo inválido. Debe seleccionar un campo válido existente del docente."));
     }
 }
