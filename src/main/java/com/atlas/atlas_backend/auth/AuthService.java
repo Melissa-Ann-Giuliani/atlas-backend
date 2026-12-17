@@ -120,6 +120,7 @@ public class AuthService {
         authResponse.setUnidadNombre(unidadNombre);
         authResponse.setTipoUnidadId(tipoUnidadId);
         authResponse.setTipoUnidadNombre(tipoUnidadNombre);
+        authResponse.setDebeCambiarContrasenia(Boolean.TRUE.equals(usuario.getDebeCambiarContrasenia()));
 
         return authResponse;
     }
