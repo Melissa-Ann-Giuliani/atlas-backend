@@ -196,4 +196,22 @@ class AuthServiceTest {
         assertEquals(previousAccess, usuario.getUltimoAcceso());
         verify(usuarioRepository, never()).save(any());
     }
+
+    @Test
+    void changePassword_Success_IncrementsTokenVersionAndSaves() {
+        usuario.setContrasenia("encodedOld");
+        usuario.setDebeCambiarContrasenia(true);
+        usuario.setFechaReset(LocalDateTime.now());
+        when(usuarioRepository.findByUsername("jdoe")).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("oldpass123", "encodedOld")).thenReturn(true);
+        when(passwordEncoder.encode("newpass123")).thenReturn("encodedNew");
+
+        authService.changePassword("jdoe", "oldpass123", "newpass123");
+
+        assertEquals("encodedNew", usuario.getContrasenia());
+        assertEquals(Boolean.FALSE, usuario.getDebeCambiarContrasenia());
+        assertNull(usuario.getFechaReset());
+        assertEquals(2, usuario.getTokenVersion());
+        verify(usuarioRepository).save(usuario);
+    }
 }
