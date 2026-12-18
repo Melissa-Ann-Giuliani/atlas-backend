@@ -88,17 +88,12 @@ public class AuthController {
 
         try {
             authService.resetPassword(request.getUsername(), request.getCorreo());
-            loginAttemptService.loginSucceeded(ip);
-            return ResponseEntity.ok(java.util.Map.of("message", "Se ha enviado la contraseña temporal."));
         } catch (Exception e) {
             loginAttemptService.loginFailed(ip);
-            String msg = e.getMessage();
-            if (msg.contains("inactive")) {
-                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(msg));
-            }
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(new ErrorResponse("No se encontró cuenta con las credenciales dadas."));
         }
+
+        return ResponseEntity.ok(java.util.Map.of("message",
+                "Si los datos coinciden con una cuenta activa, se ha enviado una contraseña temporal al correo registrado."));
     }
 
     @PostMapping("/change-password")
@@ -140,10 +135,6 @@ public class AuthController {
     }
 
     private String getClientIP(HttpServletRequest request) {
-        String xfHeader = request.getHeader("X-Forwarded-For");
-        if (xfHeader == null) {
-            return request.getRemoteAddr();
-        }
-        return xfHeader.split(",")[0];
+        return request.getRemoteAddr();
     }
 }
