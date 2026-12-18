@@ -156,7 +156,8 @@ public class AuthControllerTest {
                                 .contentType(MediaType.APPLICATION_JSON_VALUE)
                                 .content(Objects.requireNonNull(objectMapper.writeValueAsString(request))))
                                 .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.message").value("Se ha enviado la contraseña temporal."));
+                                .andExpect(jsonPath("$.message").value(
+                                                "Si los datos coinciden con una cuenta activa, se ha enviado una contraseña temporal al correo registrado."));
         }
 
         @Test
@@ -171,9 +172,9 @@ public class AuthControllerTest {
                 mockMvc.perform(post("/api/auth/reset-password")
                                 .contentType(MediaType.APPLICATION_JSON_VALUE)
                                 .content(Objects.requireNonNull(objectMapper.writeValueAsString(request))))
-                                .andExpect(status().isNotFound())
-                                .andExpect(jsonPath("$.message")
-                                                .value("No se encontró cuenta con las credenciales dadas."));
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.message").value(
+                                                "Si los datos coinciden con una cuenta activa, se ha enviado una contraseña temporal al correo registrado."));
         }
 
         @Test
@@ -188,8 +189,9 @@ public class AuthControllerTest {
                 mockMvc.perform(post("/api/auth/reset-password")
                                 .contentType(MediaType.APPLICATION_JSON_VALUE)
                                 .content(Objects.requireNonNull(objectMapper.writeValueAsString(request))))
-                                .andExpect(status().isForbidden())
-                                .andExpect(jsonPath("$.message").value("Account is inactive, please contact support."));
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.message").value(
+                                                "Si los datos coinciden con una cuenta activa, se ha enviado una contraseña temporal al correo registrado."));
         }
 
         @Test
