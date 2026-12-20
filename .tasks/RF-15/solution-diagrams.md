@@ -36,12 +36,20 @@ sequenceDiagram
     opt archivos present
         Service->>ArchivoSvc: guardarArchivos(archivos, "RENUNCIA", renuncia.id)
     end
-    Service->>DesigRepo: update estado & fechaFin (per B2/B3)
-    Service->>CargoRepo: release cargos (per R1)
-    Service->>DocenteRepo: update docente estado if no active designations left (per B4)
+    Service->>DesigRepo: update estado ("Renunciada"/"Baja", B3-D) & fechaFin (if EFECTIVA)
+    Service->>CargoRepo: release cargos (estado="Libre", designacion=null, R1-A)
+    Service->>DocenteRepo: set "Inactivo" if no other active designations (B4-A)
     Service->>TramiteSvc: registrarTramite(TipoTramite.RENUNCIA, ...)
-    Service-->>Controller: RenunciaResponseDTO (enriched for printing)
+    Service-->>Controller: RenunciaResponseDTO (enriched for printing, R2-A)
     Controller-->>Admin: 201 Created (RenunciaResponseDTO)
+
+    opt Registered as PARTE_NOVEDADES (B2)
+        Admin->>Controller: PATCH /api/renuncias/{id}/resolucion (nroResolucion, fechaEfectiva)
+        Controller->>Service: actualizarResolucion(id, request, currentUser)
+        Service->>RenunciaRepo: update nroResolucion, fechaEfectiva & estado (RESUELTA / EFECTIVA)
+        Service-->>Controller: RenunciaResponseDTO
+        Controller-->>Admin: 200 OK
+    end
 ```
 
 ---
@@ -53,19 +61,27 @@ classDiagram
     class RenunciaController {
         +listarMotivos() List~MotivoRenuncia~
         +registrarRenuncia(RenunciaCreateRequest, List~MultipartFile~) RenunciaResponseDTO
+        +actualizarResolucion(Integer id, RenunciaResolucionRequest) RenunciaResponseDTO
         +listarRenuncias(filters, Pageable) Page~RenunciaListDTO~
         +obtenerDetalle(Integer id) RenunciaDetailDTO
     }
 
     class RenunciaService {
         +registrarRenuncia(RenunciaCreateRequest, List~MultipartFile~, Usuario) RenunciaResponseDTO
+        +actualizarResolucion(Integer id, RenunciaResolucionRequest, Usuario) RenunciaResponseDTO
+        +aplicarEfectividad(Renuncia) void
         +listarRenuncias(filters, Pageable, Usuario) Page~RenunciaListDTO~
         +obtenerDetalle(Integer id, Usuario) RenunciaDetailDTO
+    }
+
+    class RenunciaEffectiveService {
+        +procesarRenunciasEfectivas() void
     }
 
     class Renuncia {
         -Integer id
         -String nroResolucion
+        -String estado
         -LocalDate fecha
         -LocalDate fechaEfectiva
         -String observaciones
@@ -117,11 +133,15 @@ classDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> DesignacionActiva : Docente Activo + Designación Activa
-    DesignacionActiva --> RenunciaRegistrada : POST /api/renuncias
-    RenunciaRegistrada --> DesignacionRenunciada : fechaEfectiva <= hoy (o scheduler en fechaEfectiva)
-    DesignacionRenunciada --> CargoLibre : Liberar Cargo(s) vinculados (R1)
-    CargoLibre --> DocenteActivo : Tiene otras designaciones activas (B4)
-    CargoLibre --> DocenteInactivo : Sin otras designaciones activas (B4)
+    DesignacionActiva --> ParteNovedades : POST /api/renuncias (esParteNovedades=true, n° parte)
+    DesignacionActiva --> Resuelta : POST /api/renuncias (resolución, fechaEfectiva > hoy)
+    DesignacionActiva --> Efectiva : POST /api/renuncias (resolución, fechaEfectiva <= hoy)
+    ParteNovedades --> Resuelta : PATCH /resolucion (n° resolución, fechaEfectiva > hoy)
+    ParteNovedades --> Efectiva : PATCH /resolucion (n° resolución, fechaEfectiva <= hoy)
+    Resuelta --> Efectiva : Scheduler diario en fechaEfectiva
+    Efectiva --> BajaAplicada : Designación ("Renunciada"/"Baja"), Cargos "Libre", Licencias "FINALIZADA"
+    BajaAplicada --> DocenteActivo : Tiene otras designaciones activas (B4-A)
+    BajaAplicada --> DocenteInactivo : Sin otras designaciones activas (B4-A)
     DocenteActivo --> [*]
     DocenteInactivo --> [*]
 ```

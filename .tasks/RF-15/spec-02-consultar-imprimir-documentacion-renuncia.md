@@ -21,7 +21,7 @@ Once a teacher's resignation is registered (**RF-15 / spec-01**), the system mus
 Vertical slice aligned with **RF-09 (B3-A)**, **RF-13 (spec-03)**, and **RF-37**:
 1. **Enriched Registration & Detail DTO (`RenunciaDetailDTO` / `RenunciaResponseDTO`)**:
    - Includes all institutional fields required for frontend printable rendering (`window.print()` / browser PDF export):
-     - `renunciaId`, `nroResolucion`, `fecha` (registration date), `fechaEfectiva`, `observaciones`
+     - `renunciaId`, `nroResolucion`, `estado` (`PARTE_NOVEDADES`, `RESUELTA`, `EFECTIVA`), `fecha` (registration date), `fechaEfectiva`, `observaciones`
      - `motivoId`, `motivoNombre`
      - Teacher data: `docenteId`, `docenteLegajo`, `docenteNombreCompleto`, `docenteDni`, `docenteCuil`, `docenteEmail`
      - Designation & position data: `designacionId`, `designacionNroResolucion`, `unidadNombre`, `cargosDetalle` (code, category, dedication, character, unit)
@@ -37,7 +37,7 @@ Vertical slice aligned with **RF-09 (B3-A)**, **RF-13 (spec-03)**, and **RF-37**
 - `GET /api/renuncias/{id}` detail endpoint with role/unit/owner authorization for re-printing.
 
 ### Out-of-Scope
-- Server-side binary PDF generation via OpenPDF (unless **R2-B/C** is selected in `open-questions.md`).
+- Server-side binary PDF generation via OpenPDF (confirmed out-of-scope per **R2-A**).
 - Digital cryptographic signatures (PKI).
 
 ---
@@ -121,4 +121,4 @@ Vertical slice aligned with **RF-09 (B3-A)**, **RF-13 (spec-03)**, and **RF-37**
 
 # Open questions
 
-Pending resolution in [open-questions.md](./open-questions.md): `R2`.
+All open questions (`R2-A`) have been resolved in [open-questions.md](./open-questions.md).

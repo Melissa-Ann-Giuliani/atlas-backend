@@ -36,7 +36,7 @@ The agent will automatically fill in the final Summary table and update the corr
 - [ ] **B)** Aplicar los cambios **inmediatamente solo si `fechaEfectiva <= hoy`**; si `fechaEfectiva > hoy`, mantener el estado actual y ejecutar un scheduler diario (similar a `LicenciaExpirationService` en RF-13 `B2-B`) para aplicar la baja automáticamente al llegar `fechaEfectiva`.
 - [ ] **C)** No permitir fechas futuras (`fechaEfectiva` debe ser `<= hoy`, rechazando con `400 Bad Request` en caso contrario).
 
-- [ ] **Other:** ______
+- [x] **Other:** Según me informaron, la manera de registrar la renuncia: Puede haber un parte de novedades donde se graba y se le pone un número que corresponde a ese parte. Una vez que se pueda hacer efectiva la resolución, a la renuncia se le cambia el número de parte, y pasa al número de resolución. Y la renuncia se hace efectiva cuando lo determine la resolución.
 
 **Notes:**
 
@@ -51,7 +51,7 @@ The agent will automatically fill in the final Summary table and update the corr
 - [ ] **A)** Establecer `designacionEstadoActual = "Renunciada"` para todos los motivos de renuncia.
 - [ ] **B)** Establecer `designacionEstadoActual = "Finalizada"` (reutilizando el estado estándar de designación finalizada).
 - [ ] **C)** Establecer `designacionEstadoActual = "Baja"`.
-- [ ] **D)** Diferenciar según el motivo: `"Renunciada"` para renuncia explícita/jubilación y `"Baja"` para falta de financiamiento o sanción.
+- [x] **D)** Diferenciar según el motivo: `"Renunciada"` para renuncia explícita/jubilación y `"Baja"` para falta de financiamiento o sanción.
 
 - [ ] **Other:** ______
 
@@ -65,7 +65,7 @@ The agent will automatically fill in the final Summary table and update the corr
 
 **Options:**
 
-- [ ] **A)** Transicionar `Docente.estado` a `"Inactivo"` **únicamente si** el docente no posee otras designaciones activas restantes.
+- [x] **A)** Transicionar `Docente.estado` a `"Inactivo"` **únicamente si** el docente no posee otras designaciones activas restantes.
 - [ ] **B)** Transicionar siempre `Docente.estado` a `"Inactivo"` al registrar una renuncia.
 - [ ] **C)** No modificar `Docente.estado` automáticamente (se gestiona por separado vía RF-35).
 
@@ -85,7 +85,7 @@ The agent will automatically fill in the final Summary table and update the corr
 
 **Options:**
 
-- [ ] **A)** Establecer `cargo.estado = "Libre"` y `cargo.designacion = null` para que el cargo quede disponible de inmediato para nuevas designaciones.
+- [x] **A)** Establecer `cargo.estado = "Libre"` y `cargo.designacion = null` para que el cargo quede disponible de inmediato para nuevas designaciones.
 - [ ] **B)** Establecer `cargo.estado = "Libre"` manteniendo `cargo.designacion` poblado para trazabilidad histórica.
 - [ ] **C)** Dejar `Cargo` sin cambios (se gestiona manualmente en el módulo de cargos).
 
@@ -101,7 +101,7 @@ The agent will automatically fill in the final Summary table and update the corr
 
 **Options:**
 
-- [ ] **A)** Devolver un DTO enriquecido en `POST /api/renuncias` y `GET /api/renuncias/{id}` para renderizado e impresión desde el frontend (consistente con RF-09 / RF-13 / RF-37).
+- [x] **A)** Devolver un DTO enriquecido en `POST /api/renuncias` y `GET /api/renuncias/{id}` para renderizado e impresión desde el frontend (consistente con RF-09 / RF-13 / RF-37).
 - [ ] **B)** Exponer un endpoint de PDF binario en el backend (`GET /api/renuncias/{id}/pdf`) generado con OpenPDF.
 - [ ] **C)** Implementar ambos (DTO enriquecido + endpoint PDF en backend).
 
@@ -121,7 +121,7 @@ The agent will automatically fill in the final Summary table and update the corr
 
 **Options:**
 
-- [ ] **A)** Marcar automáticamente las licencias activas/aprobadas de esa designación como `FINALIZADA` (con `fechaFin = fechaEfectiva`).
+- [x] **A)** Marcar automáticamente las licencias activas/aprobadas de esa designación como `FINALIZADA` (con `fechaFin = fechaEfectiva`).
 - [ ] **B)** Rechazar la renuncia con `400 Bad Request` si la designación posee una licencia activa.
 - [ ] **C)** Permitir la renuncia sin modificar las licencias existentes.
 
@@ -135,10 +135,10 @@ The agent will automatically fill in the final Summary table and update the corr
 
 | ID | Spec  | Impact  | Short description                                                       | Decision |
 |----|-------|---------|-------------------------------------------------------------------------|----------|
-| B1 | 01    | Blocker | `renuncia_nro_resolucion` obligatorio vs opcional/autogenerado          | ___      |
-| B2 | 01    | Blocker | Transición inmediata vs diferida para `fechaEfectiva` futura            | ___      |
-| B3 | 01    | Blocker | Valor destino de `Designacion.designacionEstadoActual`                  | ___      |
-| B4 | 01    | Blocker | Actualización condicional vs incondicional de `Docente.estado`          | ___      |
-| R1 | 01    | Risk    | Liberación de `Cargo` (`estado = "Libre"`, `designacion = null`)        | ___      |
-| R2 | 02    | Risk    | DTO enriquecido (impresión en frontend) vs generación PDF en backend    | ___      |
-| M1 | 01    | Minor   | Manejo de `Licencia` activa/aprobada sobre la designación renunciada    | ___      |
+| B1 | 01    | Blocker | `renuncia_nro_resolucion` obligatorio vs opcional/autogenerado          | **A** — Obligatorio (`@NotBlank`, máx. 20 chars) ingresado por el admin |
+| B2 | 01    | Blocker | Transición inmediata vs diferida para `fechaEfectiva` futura            | **Other** — Registro inicial con n° de parte de novedades (`PARTE_NOVEDADES`) o resolución; actualización a n° de resolución vía `PATCH /api/renuncias/{id}/resolucion`; efectiva en `fechaEfectiva` (inmediata si `<= hoy` o scheduler diario si `> hoy`) |
+| B3 | 01    | Blocker | Valor destino de `Designacion.designacionEstadoActual`                  | **D** — `"Renunciada"` (renuncia explícita/jubilación) vs `"Baja"` (falta de financiamiento/sanción) |
+| B4 | 01    | Blocker | Actualización condicional vs incondicional de `Docente.estado`          | **A** — `"Inactivo"` únicamente si no posee otras designaciones activas |
+| R1 | 01    | Risk    | Liberación de `Cargo` (`estado = "Libre"`, `designacion = null`)        | **A** — `cargo.estado = "Libre"` y `cargo.designacion = null` |
+| R2 | 02    | Risk    | DTO enriquecido (impresión en frontend) vs generación PDF en backend    | **A** — DTO enriquecido en `POST /api/renuncias` y `GET /api/renuncias/{id}` (impresión en frontend) |
+| M1 | 01    | Minor   | Manejo de `Licencia` activa/aprobada sobre la designación renunciada    | **A** — Marcar licencias activas/aprobadas como `FINALIZADA` (`fechaFin = fechaEfectiva`) |
