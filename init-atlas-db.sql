@@ -270,6 +270,8 @@ CREATE TABLE IF NOT EXISTS public.renuncias
     renuncia_nro_resolucion character varying(20) NOT NULL,
     renuncia_fecha date NOT NULL,
     renuncia_fecha_efectiva date NOT NULL,
+    renuncia_observaciones character varying(500),
+    renuncia_estado character varying(30) NOT NULL DEFAULT 'EFECTIVA',
     motivo_id integer NOT NULL,
     designacion_id integer NOT NULL,
     PRIMARY KEY (renuncia_id)
@@ -1206,5 +1208,13 @@ INSERT INTO public.funciones (funcion_nombre, funcion_tipo, funcion_horas, cargo
 ('Titular de Cátedra', 'Docencia', 10,
  (SELECT cargo_id FROM public.cargos WHERE cargo_codigo = 9204 LIMIT 1),
  (SELECT materia_id FROM public.materias WHERE materia_nombre = 'Matemática Discreta' LIMIT 1));
+
+-- Motivos de Renuncia (RF-15)
+INSERT INTO public.motivos_renuncias (motivo_r_id, motivo_r_nombre) VALUES
+(1, 'Renuncia explícita'),
+(2, 'Renuncia por jubilación'),
+(3, 'Baja por falta de financiamiento'),
+(4, 'Cese de actividad en caso de baja por sanción')
+ON CONFLICT (motivo_r_id) DO NOTHING;
 
 COMMIT;
