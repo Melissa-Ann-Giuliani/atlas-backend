@@ -15,11 +15,15 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import com.atlas.atlas_backend.notification.EmailService;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.util.UUID;
 
 @Service
 public class AuthService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String PROVISIONAL_PASSWORD_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    private static final int PROVISIONAL_PASSWORD_LENGTH = 16;
 
     @Autowired
     private AuthenticationManager authenticationManager;
@@ -120,6 +124,7 @@ public class AuthService {
         authResponse.setUnidadNombre(unidadNombre);
         authResponse.setTipoUnidadId(tipoUnidadId);
         authResponse.setTipoUnidadNombre(tipoUnidadNombre);
+        authResponse.setDebeCambiarContrasenia(Boolean.TRUE.equals(usuario.getDebeCambiarContrasenia()));
 
         return authResponse;
     }
@@ -154,7 +159,7 @@ public class AuthService {
             throw new Exception("Account is inactive, please contact support.");
         }
 
-        String provisionalPassword = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String provisionalPassword = generateProvisionalPassword();
         usuario.setContrasenia(passwordEncoder.encode(provisionalPassword));
         usuario.setDebeCambiarContrasenia(true);
         usuario.setFechaReset(LocalDateTime.now());
@@ -201,7 +206,7 @@ public class AuthService {
             throw new Exception("Cannot reset password for an inactive account.");
         }
 
-        String provisionalPassword = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String provisionalPassword = generateProvisionalPassword();
         usuario.setContrasenia(passwordEncoder.encode(provisionalPassword));
         usuario.setDebeCambiarContrasenia(true);
         usuario.setFechaReset(LocalDateTime.now());
@@ -236,6 +241,15 @@ public class AuthService {
         usuario.setContrasenia(passwordEncoder.encode(newPassword));
         usuario.setDebeCambiarContrasenia(false);
         usuario.setFechaReset(null);
+        usuario.incrementTokenVersion();
         usuarioRepository.save(usuario);
+    }
+
+    private String generateProvisionalPassword() {
+        StringBuilder sb = new StringBuilder(PROVISIONAL_PASSWORD_LENGTH);
+        for (int i = 0; i < PROVISIONAL_PASSWORD_LENGTH; i++) {
+            sb.append(PROVISIONAL_PASSWORD_CHARS.charAt(SECURE_RANDOM.nextInt(PROVISIONAL_PASSWORD_CHARS.length())));
+        }
+        return sb.toString();
     }
 }

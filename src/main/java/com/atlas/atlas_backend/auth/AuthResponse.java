@@ -13,6 +13,7 @@ public class AuthResponse {
     private String unidadNombre;
     private Integer tipoUnidadId;
     private String tipoUnidadNombre;
+    private Boolean debeCambiarContrasenia;
 
     public AuthResponse() {
     }

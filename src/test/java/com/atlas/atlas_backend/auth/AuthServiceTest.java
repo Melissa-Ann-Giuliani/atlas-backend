@@ -103,9 +103,26 @@ class AuthServiceTest {
         assertEquals("jwt-token-123", response.getToken());
         assertEquals("jdoe", response.getUsername());
         assertEquals("ADMIN_GLOBAL", response.getRol());
+        assertEquals(Boolean.FALSE, response.getDebeCambiarContrasenia());
         assertNotNull(usuario.getUltimoAcceso());
         assertFalse(usuario.getUltimoAcceso().isBefore(before));
         assertFalse(usuario.getUltimoAcceso().isAfter(after));
+        verify(usuarioRepository).save(usuario);
+    }
+
+    @Test
+    void authenticate_ProvisionalPasswordValid_ReturnsDebeCambiarContraseniaTrue() throws Exception {
+        usuario.setDebeCambiarContrasenia(true);
+        usuario.setFechaReset(LocalDateTime.now().minusHours(1));
+        when(usuarioRepository.findByUsername("jdoe")).thenReturn(Optional.of(usuario));
+        when(userDetailsService.loadUserByUsername("jdoe")).thenReturn(userDetails);
+        when(adminUnidadRepository.findById(10)).thenReturn(Optional.empty());
+        when(jwtUtil.generateToken(eq(userDetails), anyMap())).thenReturn("jwt-token-provisional");
+
+        AuthResponse response = authService.authenticate(new AuthRequest("jdoe", "provisional123"));
+
+        assertNotNull(response);
+        assertEquals(Boolean.TRUE, response.getDebeCambiarContrasenia());
         verify(usuarioRepository).save(usuario);
     }
 
@@ -178,5 +195,23 @@ class AuthServiceTest {
         assertEquals("renewed-jwt", response.getToken());
         assertEquals(previousAccess, usuario.getUltimoAcceso());
         verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void changePassword_Success_IncrementsTokenVersionAndSaves() {
+        usuario.setContrasenia("encodedOld");
+        usuario.setDebeCambiarContrasenia(true);
+        usuario.setFechaReset(LocalDateTime.now());
+        when(usuarioRepository.findByUsername("jdoe")).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("oldpass123", "encodedOld")).thenReturn(true);
+        when(passwordEncoder.encode("newpass123")).thenReturn("encodedNew");
+
+        authService.changePassword("jdoe", "oldpass123", "newpass123");
+
+        assertEquals("encodedNew", usuario.getContrasenia());
+        assertEquals(Boolean.FALSE, usuario.getDebeCambiarContrasenia());
+        assertNull(usuario.getFechaReset());
+        assertEquals(2, usuario.getTokenVersion());
+        verify(usuarioRepository).save(usuario);
     }
 }
