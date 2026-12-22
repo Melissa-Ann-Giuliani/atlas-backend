@@ -541,7 +541,7 @@ class RenunciaServiceTest {
         tramite.setUnidad(unidadA);
 
         when(usuarioRepository.findByUsername("admin_mat")).thenReturn(Optional.of(adminUnidad));
-        when(renunciaRepository.findFiltered(isNull(), isNull(), eq(1), isNull(), isNull(), any()))
+        when(renunciaRepository.findFiltered(isNull(), isNull(), eq(1), isNull(), isNull(), isNull(), any()))
                 .thenReturn(new PageImpl<>(List.of(renuncia)));
         when(docenteRepository.findAllById(any())).thenReturn(List.of(doc));
         when(cargoRepository.findByDesignacionDesignacionIdIn(List.of(5))).thenReturn(List.of());
@@ -550,10 +550,38 @@ class RenunciaServiceTest {
 
         // Even if caller passes unidadId=999, service enforces admin's unit (1)
         Page<RenunciaListDTO> page = renunciaService.listarRenuncias(
-                null, null, 999, null, null, PageRequest.of(0, 10), "admin_mat");
+                null, null, 999, null, null, null, PageRequest.of(0, 10), "admin_mat");
 
         assertEquals(1, page.getTotalElements());
         assertEquals("Matemática", page.getContent().get(0).getUnidadNombre());
-        verify(renunciaRepository).findFiltered(isNull(), isNull(), eq(1), isNull(), isNull(), any());
+        verify(renunciaRepository).findFiltered(isNull(), isNull(), eq(1), isNull(), isNull(), isNull(), any());
+    }
+
+    @Test
+    void listarRenuncias_FilterByEstadoAndAdminUnidad_NormalizesEstadoAndEnforcesUnitScope() {
+        Unidad unidadA = buildUnidad(1, "Matemática");
+        AdminUnidad adminUnidad = buildAdminUnidad(200, "admin_mat", unidadA);
+
+        when(usuarioRepository.findByUsername("admin_mat")).thenReturn(Optional.of(adminUnidad));
+        when(renunciaRepository.findFiltered(
+                isNull(), isNull(), eq(1), eq(Renuncia.ESTADO_PARTE_NOVEDADES), isNull(), isNull(), any()))
+                .thenReturn(Page.empty());
+
+        Page<RenunciaListDTO> page = renunciaService.listarRenuncias(
+                null, null, 999, " parte_novedades ", null, null, PageRequest.of(0, 1), "admin_mat");
+
+        assertEquals(0, page.getTotalElements());
+        verify(renunciaRepository).findFiltered(
+                isNull(), isNull(), eq(1), eq(Renuncia.ESTADO_PARTE_NOVEDADES), isNull(), isNull(), any());
+    }
+
+    @Test
+    void listarRenuncias_InvalidEstado_ThrowsBadRequest() {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> renunciaService.listarRenuncias(
+                        null, null, null, "PENDIENTE", null, null, PageRequest.of(0, 10), "admin"));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertTrue(ex.getReason() != null && ex.getReason().contains("PARTE_NOVEDADES"));
+        verify(renunciaRepository, never()).findFiltered(any(), any(), any(), any(), any(), any(), any());
     }
 }

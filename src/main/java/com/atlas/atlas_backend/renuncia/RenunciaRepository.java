@@ -32,6 +32,7 @@ public interface RenunciaRepository extends JpaRepository<Renuncia, Integer>, Jp
         JOIN r.designacion des
         WHERE (:docenteId IS NULL OR des.usuarioId = :docenteId)
           AND (:motivoId IS NULL OR m.id = :motivoId)
+          AND (:estado IS NULL OR UPPER(r.estado) = :estado)
           AND (CAST(:fechaDesde AS date) IS NULL OR r.fechaEfectiva >= :fechaDesde)
           AND (CAST(:fechaHasta AS date) IS NULL OR r.fechaEfectiva <= :fechaHasta)
           AND (:unidadId IS NULL
@@ -52,6 +53,7 @@ public interface RenunciaRepository extends JpaRepository<Renuncia, Integer>, Jp
             @Param("docenteId") Integer docenteId,
             @Param("motivoId") Integer motivoId,
             @Param("unidadId") Integer unidadId,
+            @Param("estado") String estado,
             @Param("fechaDesde") LocalDate fechaDesde,
             @Param("fechaHasta") LocalDate fechaHasta,
             Pageable pageable);

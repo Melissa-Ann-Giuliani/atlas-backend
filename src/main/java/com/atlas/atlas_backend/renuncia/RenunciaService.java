@@ -46,6 +46,10 @@ import java.util.stream.Collectors;
 public class RenunciaService {
 
     public static final String TIPO_TRAMITE_ARCHIVO = "RENUNCIA";
+    private static final Set<String> ESTADOS_VALIDOS = Set.of(
+            Renuncia.ESTADO_PARTE_NOVEDADES,
+            Renuncia.ESTADO_RESUELTA,
+            Renuncia.ESTADO_EFECTIVA);
 
     private final RenunciaRepository renunciaRepository;
     private final MotivoRenunciaRepository motivoRenunciaRepository;
@@ -357,6 +361,7 @@ public class RenunciaService {
             Integer docenteId,
             Integer motivoId,
             Integer unidadIdParam,
+            String estado,
             LocalDate fechaDesde,
             LocalDate fechaHasta,
             Pageable pageable,
@@ -368,6 +373,8 @@ public class RenunciaService {
                     "La fecha desde no puede ser posterior a la fecha hasta.");
         }
 
+        String estadoNormalizado = normalizeAndValidateEstado(estado);
+
         Usuario usuario = resolveUsuario(username);
         Integer effectiveUnidadId = unidadIdParam;
         if (isAdminUnidad(usuario)) {
@@ -375,7 +382,7 @@ public class RenunciaService {
         }
 
         Page<Renuncia> page = renunciaRepository.findFiltered(
-                docenteId, motivoId, effectiveUnidadId, fechaDesde, fechaHasta, pageable);
+                docenteId, motivoId, effectiveUnidadId, estadoNormalizado, fechaDesde, fechaHasta, pageable);
 
         if (page.isEmpty()) {
             return page.map(r -> new RenunciaListDTO());
@@ -524,6 +531,19 @@ public class RenunciaService {
             return true;
         }
         return estado.equalsIgnoreCase("APROBADA") || estado.equalsIgnoreCase("ACTIVA");
+    }
+
+    private String normalizeAndValidateEstado(String estado) {
+        if (estado == null || estado.isBlank()) {
+            return null;
+        }
+        String normalized = estado.trim().toUpperCase(Locale.ROOT);
+        if (!ESTADOS_VALIDOS.contains(normalized)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Estado de renuncia inválido. Valores permitidos: PARTE_NOVEDADES, RESUELTA, EFECTIVA.");
+        }
+        return normalized;
     }
 
     private EstadoTramite mapEstadoTramite(String estadoRenuncia) {

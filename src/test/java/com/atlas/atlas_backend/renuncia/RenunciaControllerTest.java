@@ -235,13 +235,53 @@ class RenunciaControllerTest {
         item.setDocenteNombreCompleto("Perez, Juan");
 
         Page<RenunciaListDTO> page = new PageImpl<>(Objects.requireNonNull(List.of(item)));
-        when(renunciaService.listarRenuncias(any(), any(), any(), any(), any(), any(), eq("admin")))
+        when(renunciaService.listarRenuncias(any(), any(), any(), any(), any(), any(), any(), eq("admin")))
                 .thenReturn(page);
 
         mockMvc.perform(get("/api/renuncias"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].renunciaId").value(12))
                 .andExpect(jsonPath("$.content[0].docenteNombreCompleto").value("Perez, Juan"));
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = {"ADMIN_GLOBAL"})
+    void listarRenuncias_FilterByEstado_Returns200WithTotalElements() throws Exception {
+        RenunciaListDTO item = new RenunciaListDTO();
+        item.setRenunciaId(15);
+        item.setNroResolucion("PN-15/2026");
+        item.setEstado(Renuncia.ESTADO_PARTE_NOVEDADES);
+
+        Page<RenunciaListDTO> page = new PageImpl<>(
+                Objects.requireNonNull(List.of(item)),
+                org.springframework.data.domain.PageRequest.of(0, 1),
+                3);
+        when(renunciaService.listarRenuncias(
+                any(), any(), any(), eq("PARTE_NOVEDADES"), any(), any(), any(), eq("admin")))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/api/renuncias")
+                        .param("estado", "PARTE_NOVEDADES")
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].estado").value("PARTE_NOVEDADES"));
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = {"ADMIN_GLOBAL"})
+    void listarRenuncias_InvalidEstado_Returns400() throws Exception {
+        when(renunciaService.listarRenuncias(
+                any(), any(), any(), eq("INVALIDO"), any(), any(), any(), eq("admin")))
+                .thenThrow(new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Estado de renuncia inválido. Valores permitidos: PARTE_NOVEDADES, RESUELTA, EFECTIVA."));
+
+        mockMvc.perform(get("/api/renuncias").param("estado", "INVALIDO"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(
+                        "Estado de renuncia inválido. Valores permitidos: PARTE_NOVEDADES, RESUELTA, EFECTIVA."));
     }
 
     @Test

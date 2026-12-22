@@ -104,6 +104,7 @@ public class RenunciaController {
             @RequestParam(required = false) Integer docenteId,
             @RequestParam(required = false) Integer motivoId,
             @RequestParam(required = false) Integer unidadId,
+            @RequestParam(required = false) String estado,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaDesde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaHasta,
             @RequestParam(defaultValue = "0") int page,
@@ -112,7 +113,7 @@ public class RenunciaController {
         try {
             Pageable pageable = PageRequest.of(page, size);
             Page<RenunciaListDTO> result = renunciaService.listarRenuncias(
-                    docenteId, motivoId, unidadId, fechaDesde, fechaHasta, pageable, authentication.getName());
+                    docenteId, motivoId, unidadId, estado, fechaDesde, fechaHasta, pageable, authentication.getName());
             return ResponseEntity.ok(result);
         } catch (ResponseStatusException e) {
             String reason = e.getReason() != null ? e.getReason() : e.getMessage();
